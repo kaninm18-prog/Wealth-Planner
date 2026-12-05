@@ -25,6 +25,35 @@ function holdingTxnRows() {
 // A lot is locked while LockUntil > today; on the LockUntil date itself it is free.
 // → { lots: [{ id, date, quantity, lockUntil, locked }] (what is left of each buy, oldest first),
 //     lockedQty, freeQty, nextUnlock: { date, quantity } | null }
+// RMF (retirement mutual fund): units can be sold without losing the tax benefit once you are 55 AND 5 years have
+// passed since the first purchase of the fund. So each buy is locked until the later of the two dates. (A 29 Feb
+// date lands on 1 Mar in a non-leap year: the later day, so it never says "free" a day early.)
+function rmfUnlockDate(birthDate, firstBuyDate) {
+  var age = addMonths(birthDate, 55 * 12), held = addMonths(firstBuyDate, 5 * 12);
+  return age > held ? age : held;
+}
+// When each holding was first bought, for the RMF rule: a fund switched in counts from the first buy of the fund
+// it came from (and so on back), so a switch never restarts the 5 years (Arm's choice, 2026-11-26).
+// → { holdingId: "yyyy-MM-dd" }
+function firstBuyDates(txns) {
+  var own = {}, src = {}, soldBy = {}, out = {};
+  txns.forEach(function(t){ if (t.type === "sell" && t.switchId) soldBy[t.switchId] = t.holdingId; });
+  txns.forEach(function(t) {
+    if (t.type !== "buy" || !t.date) return;
+    if (!own[t.holdingId] || t.date < own[t.holdingId]) own[t.holdingId] = t.date;
+    var from = t.switchId ? soldBy[t.switchId] : "";
+    if (from && from !== t.holdingId) (src[t.holdingId] = src[t.holdingId] || []).push(from);
+  });
+  function first(id, seen) {
+    if (seen[id]) return "";                       // switched back and forth (A → B → A): already counted
+    seen[id] = true;
+    var d = own[id] || "";
+    (src[id] || []).forEach(function(s){ var x = first(s, seen); if (x && (!d || x < d)) d = x; });
+    return d;
+  }
+  Object.keys(own).forEach(function(id){ out[id] = first(id, {}); });
+  return out;
+}
 function lockedLots(mine, today) {
   var lots = [];
   mine.forEach(function(t) {
@@ -55,13 +84,14 @@ function lockedLots(mine, today) {
 }
 
 function holdingsData() {
-  var txns = holdingTxnRows(), today = todayStr();
+  var txns = holdingTxnRows(), today = todayStr(), firstBuy = firstBuyDates(txns), failed = priceFailures();
   var holdings = sheetToRows(getSheet(SHEET.HOLDINGS), function(d, ri) {
     var kind = String(d[2] || "other");
     return { rowIndex: ri, id: String(d[0] || ""), name: String(d[1] || ""), kind: kind,
       group: HOLDING_KINDS[kind] || "asset", symbol: String(d[3] || ""), unit: String(d[4] || ""),
       currentPrice: toFloat(d[5]), priceDate: formatDate(d[6]), note: String(d[7] || ""),
-      status: String(d[8] || "active"), quoteCurrency: String(d[9] || ""), nextXD: formatDate(d[10]), nextDividend: toFloat(d[11]) };
+      status: String(d[8] || "active"), quoteCurrency: String(d[9] || ""), nextXD: formatDate(d[10]), nextDividend: toFloat(d[11]),
+      priceSource: String(d[12] || "") };
   });
   var totals = { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 };
   holdings.forEach(function(h) {
@@ -79,7 +109,8 @@ function holdingsData() {
       } else if (t.type === "dividend") dividends += t.amount;
     });
     var price = h.currentPrice || lastPrice;
-    h.quantity = Math.round(qty * 1e6) / 1e6;
+    h.priceSource = priceSourceOf(h, mine, lastPrice);
+    h.priceError = h.priceSource === "trade" ? (failed[h.id] || "") : "";    h.quantity = Math.round(qty * 1e6) / 1e6;
     h.cost = round2(cost);
     h.avgCost = qty > 0 ? round2(cost / qty) : 0;
     h.value = round2(price ? qty * price : cost);
@@ -91,6 +122,7 @@ function holdingsData() {
     // the lots only matter (and are only sent) when some buy of this holding has a LockUntil date
     h.lots = mine.some(function(t){ return t.type === "buy" && t.lockUntil; }) ? lk.lots : [];
     h.txns = mine.slice().reverse();
+    h.firstBuy = firstBuy[h.id] || "";             // first purchase, carried through fund switches (RMF rule)
     h.autoPrice = h.group === "investment" && !!priceSource(h);
     h.proceeds = round2(mine.reduce(function(a, t){ return a + (t.type === "sell" ? t.amount : 0); }, 0));
     var trades = mine.filter(function(t){ return t.type !== "dividend"; });
@@ -103,6 +135,28 @@ function holdingsData() {
   return { ok: true, holdings: holdings, totals: totals };
 }
 
+// ── Where the current price came from ──
+// Holdings column 13, PriceSource: "market" (a price refresh, or a fund switch's value), "manual" (typed in the app)
+// or "trade" (copied from your latest buy or sale: only a placeholder until a refresh finds a market price).
+// The app labels a "trade" price, so a purchase price is never mistaken for today's market price.
+var PRICE_SOURCE_COL = 13;
+function setPriceSource(sh, row, src) {
+  ensureHeaders(sh, 10, ["QuoteCurrency", "NextXD", "NextDividend", "PriceSource"]);
+  sh.getRange(row, PRICE_SOURCE_COL).setValue(src);
+}
+// Rows saved before the column existed: a price equal to a buy/sale on the price's own date came from that trade.
+function priceSourceOf(h, mine, lastPrice) {
+  if (h.priceSource) return h.priceSource;
+  if (!h.currentPrice) return lastPrice ? "trade" : "";             // no price saved: the value uses the last trade
+  var fromTrade = mine.some(function(t) {
+    return t.type !== "dividend" && t.date === h.priceDate && Math.abs(toFloat(t.price) - h.currentPrice) < 1e-6;
+  });
+  return fromTrade ? "trade" : "";
+}
+// Why the last price refresh found no price, per holding id (Script Property PRICE_FAILED, rebuilt by each refresh).
+function priceFailures() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("PRICE_FAILED") || "{}") || {}; } catch (e) { return {}; }
+}
 function holdingFields(p) {
   var kind = HOLDING_KINDS[p.kind] ? p.kind : "other";
   return { name: String(p.name || "").trim(), kind: kind, symbol: String(p.symbol || "").trim().toUpperCase(),
@@ -114,6 +168,7 @@ function addHolding(p) {
   var sh = getSheet(SHEET.HOLDINGS), id = p.id || newId("H"), r = sh.getLastRow() + 1;
   sh.getRange(r, 7).setNumberFormat("@");
   sh.getRange(r, 1, 1, 9).setValues([[id, f.name, f.kind, f.symbol, f.unit, f.price || "", f.price ? todayStr() : "", f.note, "active"]]);
+  if (f.price) setPriceSource(sh, r, "manual");
   return jsonResponse({ ok: true, id: id });
 }
 function updateHolding(p) {
@@ -125,6 +180,7 @@ function updateHolding(p) {
   sh.getRange(row, 7).setNumberFormat("@");
   sh.getRange(row, 2, 1, 7).setValues([[f.name, f.kind, f.symbol, f.unit, f.price || "",
     priceChanged ? (p.priceDate || todayStr()) : cur[6], f.note]]);
+  if (priceChanged) setPriceSource(sh, row, "manual");
   if (p.nextXD !== undefined || p.nextDividend !== undefined) {      // expected next dividend (you type it in)
     ensureHeaders(sh, 10, ["QuoteCurrency", "NextXD", "NextDividend"]);
     sh.getRange(row, 11).setNumberFormat("@");
@@ -147,6 +203,8 @@ function addHoldingTxn(p) {
   var type = String(p.type || "");
   if (["buy", "sell", "dividend"].indexOf(type) < 0) return jsonResponse({ ok: false, error: "Unknown type" });
   if (p.id && idExists(SHEET.HOLDING_TXNS, p.id)) return jsonResponse({ ok: true, duplicate: true, id: p.id });
+  var rmfRule = type === "buy" && String(p.lockRule || "") === "rmf";
+  if (rmfRule && !birthDate()) return jsonResponse({ ok: false, error: "Add your birth date in Settings first (an RMF is locked until age 55)" });
   var holdingId = String(p.holdingId || "");
   if (!holdingId) {                                   // first purchase creates the holding
     if (type !== "buy") return jsonResponse({ ok: false, error: "Choose what you are selling" });
@@ -163,6 +221,12 @@ function addHoldingTxn(p) {
   if (type !== "dividend" && qty <= 0) return jsonResponse({ ok: false, error: "Enter a quantity" });
   if (type === "sell" && qty > h.quantity + 1e-9) return jsonResponse({ ok: false, error: "You only hold " + h.quantity + (h.unit ? " " + h.unit : "") });
   var lockUntil = type === "buy" ? String(p.lockUntil || "").trim() : "";
+  if (rmfRule) {
+    var birth = birthDate();
+    // the 5 years count from the fund's first purchase, carried through switches (firstBuyDates)
+    lockUntil = rmfUnlockDate(birth, h.firstBuy && h.firstBuy < date ? h.firstBuy : date);
+    if (lockUntil <= date) lockUntil = "";            // already 55 and held 5 years: nothing to lock
+  }
   if (lockUntil && !/^\d{4}-\d{2}-\d{2}$/.test(lockUntil)) return jsonResponse({ ok: false, error: "Locked until should be a date (yyyy-MM-dd)" });
   if (lockUntil && lockUntil <= date) return jsonResponse({ ok: false, error: "Locked until should be after the purchase date" });
   // account may be empty for buy/sell = something you already owned (no cash moves)
@@ -204,8 +268,9 @@ function addHoldingTxn(p) {
     var hs = getSheet(SHEET.HOLDINGS), hrow = resolveRow(SHEET.HOLDINGS, { id: holdingId });
     hs.getRange(hrow, 7).setNumberFormat("@");
     hs.getRange(hrow, 6, 1, 2).setValues([[price, date]]);
+    setPriceSource(hs, hrow, "trade");                // a placeholder until a refresh finds the market price
   }
-  return jsonResponse({ ok: true, id: id, holdingId: holdingId });
+  return jsonResponse({ ok: true, id: id, holdingId: holdingId, lockUntil: lockUntil });
 }
 function deleteHoldingTxn(p) {
   var row = resolveRow(SHEET.HOLDING_TXNS, p);

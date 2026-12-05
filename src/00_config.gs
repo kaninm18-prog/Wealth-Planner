@@ -6,7 +6,8 @@
 //  Holdings, HoldingTxns, Trades, AllocationTargets and _Prices have Money Tracker's layout,
 //  so the tabs can be copied across as they are (plan step 5). Never reorder these columns.
 //  HoldingTxns has extra columns at the end (FeeOrig C3, TaxOrig C6, LockUntil, SwitchId, SwitchValue), so it stays a superset of Money Tracker's.
-//    Holdings          → Id | Name | Kind | Symbol | Unit | CurrentPrice (THB/unit) | PriceDate | Note | Status | QuoteCurrency | NextXD | NextDividend (per unit)
+//    Holdings          → Id | Name | Kind | Symbol | Unit | CurrentPrice (THB/unit) | PriceDate | Note | Status | QuoteCurrency | NextXD | NextDividend (per unit) | PriceSource
+//                        PriceSource = where CurrentPrice came from: market (refresh, switch value), manual (typed), trade (last buy/sale: a placeholder)
 //    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue
 //                        Account = the broker's name (plain text). LinkedId is kept for the layout but stays empty here:
 //                        fees and dividends are not copied into Expenses/Income (those tabs don't exist in this app).
@@ -15,6 +16,8 @@
 //                        TaxOrig = the tax withheld on a dividend in that Currency when it isn't THB (plan C6); Fee stays in THB.
 //                        LockUntil = on a buy of a tax fund (SSF, ThaiESG…): the units can't be sold before this date
 //                        (yyyy-MM-dd, text) without losing the tax benefit. Empty = not locked.
+//                        RMF buys (lockRule "rmf") get the later of: your 55th birthday, 5 years after the fund's first buy
+//                        (a fund switched in counts from the first buy of the fund it came from).
 //                        SwitchId = the same id on the sell and buy rows of one fund switch (src/17_switch.gs);
 //                        SwitchValue = what the fund house said the switch was worth (THB, for information only).
 //                        New dividends get an Id starting with WD (plan C8); only those are exported to Money Tracker.
@@ -35,7 +38,7 @@
 //    _Export_Values    → Account | Currency | Value | ValueTHB | AsOf          one row per broker + "Other assets" (C7)
 //    _Export_Dividends → Id | Date | Holding | Amount (THB) | OrigAmount | Currency | Tax (THB) | Account   WD… Ids only (C8)
 //  Read from Money Tracker: its tab _Export_LinkedFlows → Id | Date | Account | Amount | Currency (deposits − / withdrawals).
-//  Script Properties: BENCH, BENCH_SYMBOL (comparison index), LAST_PRICE_REFRESH, PRICES_DAILY,
+//  Script Properties: BIRTH_DATE (yyyy-MM-dd, for the RMF lock), BENCH, BENCH_SYMBOL (comparison index), LAST_PRICE_REFRESH, PRICES_DAILY, PRICE_FAILED (why each holding got no price),
 //    MONEY_SHEET_ID (Money Tracker's spreadsheet id, set by hand, never in code), MONEY_FLOWS_CACHE (last good flows),
 //    FX_RATES (THB per unit from the last price refresh),
 //    SEC_API_KEY (Thai SEC Open API key for fund NAVs, set by hand, never in code), SEC_FUND_IDS (fund → SEC project id cache).
@@ -54,7 +57,7 @@ var SHEET = {
 
 // Column headers for each tab, written when a tab is first created.
 var HEADERS = {};
-HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend"];
+HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource"];
 HEADERS[SHEET.HOLDING_TXNS] = ["Id","HoldingId","Date","Type","Quantity","Price","Amount","Fee","Account","Note","LinkedId","OrigAmount","Currency","FeeOrig","TaxOrig","LockUntil","SwitchId","SwitchValue"];
 HEADERS[SHEET.TRADES]       = ["Id","Ticket","Symbol","Side","Volume","OpenTime","OpenPrice","CloseTime","ClosePrice","Commission","Swap","Profit","Account","Note","Currency"];
 HEADERS[SHEET.TARGETS]      = ["Class","TargetPct"];
