@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-05
+- Mutual fund prices: the Thai SEC answered "nothing" for every fund, so the request now matches a client known to work with the live SEC: it asks for the whole fund (page size 100) and picks the class itself, and looks back 12 days instead of 7. Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-11-26
 - Mutual funds are now priced from Google Finance, then the Thai SEC — never from Yahoo, so a Thai fund code can't pick up a foreign share's price.
 - "Locked until" on the buy form now only shows for mutual funds.

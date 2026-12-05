@@ -9,14 +9,14 @@
 // raw answers, so a live run confirms it:
 //   GET /v2/fund/general-info/profiles?project_info=<text>  → { items: [{ proj_id, proj_abbr_name, fund_class_name, fund_status… }] }
 //       (also ?fund_class_name=<class>). One item per class. project_info searches proj_id, names and proj_abbr_name.
-//   GET /v2/fund/daily-info/nav?proj_id=…&start_nav_date=yyyy-MM-dd&end_nav_date=…[&fund_class_name=…]
+//   GET /v2/fund/daily-info/nav?proj_id=…&start_nav_date=yyyy-MM-dd&end_nav_date=…&page_size=100 (class picked from the answer)
 //       → { items: [{ proj_id, nav_date, fund_class_name, last_val (THB per unit)… }] }
 //   204 = nothing found · 401 = missing/invalid key · 403 = key not subscribed · 421 = rate limit
 // Each fund's project id (and class) is looked up once and kept in the Script Property SEC_FUND_IDS
 // ({ "<symbol>": { proj, cls } }); delete that property to look them up again.
 var SEC_API = "https://api.sec.or.th/v2/fund/";
 var SEC_IDS = "SEC_FUND_IDS";
-var SEC_NAV_DAYS = 7;                              // weekends and holidays: the latest NAV of the last 7 days
+var SEC_NAV_DAYS = 12;                             // weekends and long holidays: the latest NAV of the last 12 days
 
 // The SEC abbreviation for a holding, or "" (only funds; other exchanges' symbols are never sent to the SEC)
 function secSymbol(h) {
@@ -40,7 +40,7 @@ function secGetAll(urls, key, raw, label) {
   var res;
   try {
     res = UrlFetchApp.fetchAll(urls.map(function(u) {
-      return { url: u, method: "get", headers: { "Ocp-Apim-Subscription-Key": key }, muteHttpExceptions: true };
+      return { url: u, method: "get", headers: { "Ocp-Apim-Subscription-Key": key, "Accept": "application/json" }, muteHttpExceptions: true };
     }));
   } catch (e) {
     var why = /permission|authori[sz]/i.test(String(e.message)) ? "SEC not allowed yet — run testPriceSources once in Apps Script"
@@ -101,13 +101,14 @@ function secNavQuotes(syms, raw) {
   });
   need.forEach(function(s){ if (!out[s] && !ids[s]) out[s] = { error: "fund not found at the SEC — check the abbreviation (e.g. KFSSF, or SEC:KFSSF-A for a class)" }; });
   if (found) props.setProperty(SEC_IDS, JSON.stringify(ids));
-  // 2) the latest NAV of the last 7 days (one request per fund, all at once)
+  // 2) the latest NAV of the last 12 days (one request per fund, all at once)
   var navFor = syms.filter(function(s){ return !out[s]; });
   if (!navFor.length) return out;
   var end = todayStr(), start = Utilities.formatDate(new Date(Date.now() - SEC_NAV_DAYS * 86400000), "GMT+7", "yyyy-MM-dd");
   var ans = secGetAll(navFor.map(function(s) {
-    return SEC_API + "daily-info/nav?proj_id=" + encodeURIComponent(ids[s].proj) + "&start_nav_date=" + start + "&end_nav_date=" + end +
-      (ids[s].cls ? "&fund_class_name=" + encodeURIComponent(ids[s].cls) : "");
+    // Arm's live run (5 Dec 2026) got 204 for every fund. This matches a client known to work live: the whole fund,
+    // page_size=100, no class in the request (the class is picked from the answer below).
+    return SEC_API + "daily-info/nav?proj_id=" + encodeURIComponent(ids[s].proj) + "&start_nav_date=" + start + "&end_nav_date=" + end + "&page_size=100";
   }), key, raw, navFor);
   navFor.forEach(function(s, i) {
     if (ans[i].error) { out[s] = { error: ans[i].error }; return; }

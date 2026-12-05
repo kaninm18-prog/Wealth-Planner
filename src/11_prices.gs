@@ -134,7 +134,7 @@ function refreshPrices() {
       result.sources[h.name] = "Yahoo Finance (" + ySym[i] + ")";
     } else why[i] = ySym[i] ? (q && q.error) || "no price" : "no price from Google Finance, and no other source for this symbol";
   });
-  // 1c) Thai mutual funds that neither could price: the Thai SEC's NAV (THB, the latest of the last 7 days)
+  // 1c) Thai mutual funds that neither could price: the Thai SEC's NAV (THB, the latest of the last 12 days)
   var navDate = {};
   var sSym = data.map(function(h, i){ return why[i] !== undefined ? secSymbol(h) : ""; });
   var sq = secNavQuotes(sSym.filter(function(s, i){ return s && sSym.indexOf(s) === i; }));
