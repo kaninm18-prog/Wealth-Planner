@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-05
+- Mutual fund prices: the Thai SEC answered "nothing" for every fund, so the request now matches a client known to work with the live SEC: it asks for the whole fund (page size 100) and picks the class itself, and looks back 12 days instead of 7. Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-11-27
 - A holding whose price is still the one from your purchase (no market price found yet) now says so: **PURCHASE PRICE** on its card instead of "live", and in its detail a note with the date of that purchase and why the last price refresh found nothing (for example "Yahoo not allowed yet — run testPriceSources once in Apps Script"). A price you type yourself shows "typed by you". Needs the backend redeployed (it deploys from `main` automatically).
 

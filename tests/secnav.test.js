@@ -33,7 +33,9 @@ function setup(opts) {
       if (typeof ans === 'number') return { getResponseCode: () => ans, getContentText: () => '' };
       if (!ans || !ans.length) return { getResponseCode: () => 204, getContentText: () => '' };
       const cls = u.searchParams.get('fund_class_name');
-      const items = u.pathname.endsWith('/nav') && cls ? ans.filter(x => x.fund_class_name === cls) : ans;
+      // A NAV request that names a class gets 204 here, so a test fails if the class is sent again
+      if (u.pathname.endsWith('/nav') && cls) return { getResponseCode: () => 204, getContentText: () => '' };
+      const items = ans;
       return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ message: 'success', page_size: items.length, next_cursor: null, items }) };
     });
   } };
@@ -50,7 +52,7 @@ const nav = (proj, date, val, cls) => ({ proj_id: proj, nav_date: date, fund_cla
 const profile = (proj, abbr, cls, status) => ({ unique_id: 'C0000000021', proj_id: proj, proj_abbr_name: abbr, fund_class_name: cls || '',
   fund_status: status || 'Registered', proj_name_en: abbr + ' fund' });
 
-test('found and priced: the latest NAV of the last 7 days, in THB, with the key in the header', () => {
+test('found and priced: the latest NAV of the last 12 days, in THB, with the key in the header', () => {
   const { b, sec, holding, fund, secCalls } = setup();
   fund('K Fixed SSF', 'SEC:KFSSF');
   sec.profiles.KFSSF = [profile('M0123_2560', 'KFSSF')];
@@ -65,10 +67,10 @@ test('found and priced: the latest NAV of the last 7 days, in THB, with the key 
   const calls = secCalls();
   assert.ok(calls.every(c => c.key === FAKE_KEY), 'Ocp-Apim-Subscription-Key on every request');
   assert.deepEqual(calls[0].q, { project_info: 'KFSSF', page_size: '100' });
-  assert.deepEqual(calls[1].q, { proj_id: 'M0123_2560', start_nav_date: '2026-11-18', end_nav_date: '2026-11-25' });
+  assert.deepEqual(calls[1].q, { proj_id: 'M0123_2560', start_nav_date: '2026-11-13', end_nav_date: '2026-11-25', page_size: '100' });
 });
 
-test('weekend: on Sunday the NAV is Friday\'s; nothing for 7 days says so', () => {
+test('weekend: on Sunday the NAV is Friday\'s; nothing for 12 days says so', () => {
   const { b, sec, holding, fund, secCalls } = setup({ now: '2026-11-22T03:00:00Z' });   // Sunday
   fund('KFSSF', 'KFSSF');                                         // plain symbol: Google → Yahoo → SEC
   fund('Dormant', 'SEC:DORM');
@@ -77,9 +79,9 @@ test('weekend: on Sunday the NAV is Friday\'s; nothing for 7 days says so', () =
   sec.nav['M0123_2560'] = [nav('M0123_2560', '2026-11-20', 11.5)];
   const res = b.api({ action: 'refreshPrices' });
   near(holding('KFSSF').currentPrice, 11.5); assert.equal(holding('KFSSF').priceDate, '2026-11-20');
-  assert.deepEqual(res.failed, ['Dormant (SEC:DORM): no price from Google Finance; no NAV at the SEC in the last 7 days']);
+  assert.deepEqual(res.failed, ['Dormant (SEC:DORM): no price from Google Finance; no NAV at the SEC in the last 12 days']);
   const q = secCalls().find(c => c.path.endsWith('/nav')).q;
-  assert.equal(q.start_nav_date, '2026-11-15'); assert.equal(q.end_nav_date, '2026-11-22');
+  assert.equal(q.start_nav_date, '2026-11-10'); assert.equal(q.end_nav_date, '2026-11-22');
 });
 
 test('multi-class: a class in the Symbol is looked up as a class and its own NAV is taken', () => {
@@ -92,7 +94,8 @@ test('multi-class: a class in the Symbol is looked up as a class and its own NAV
   assert.deepEqual(res.failed, []);
   near(holding('K-USA A').currentPrice, 15.5);
   const n = secCalls().find(c => c.path.endsWith('/nav'));
-  assert.equal(n.q.fund_class_name, 'K-USA-A(A)', 'the class is asked for');
+  assert.equal(n.q.fund_class_name, undefined, 'the class is not sent: it is picked from the answer');
+  assert.equal(n.q.page_size, '100');
 });
 
 test('multi-class: the fund name alone picks nothing and says which classes exist', () => {
