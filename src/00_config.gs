@@ -41,7 +41,8 @@
 //  Script Properties: BIRTH_DATE (yyyy-MM-dd, for the RMF lock), BENCH, BENCH_SYMBOL (comparison index), LAST_PRICE_REFRESH, PRICES_DAILY, PRICE_FAILED (why each holding got no price),
 //    MONEY_SHEET_ID (Money Tracker's spreadsheet id, set by hand, never in code), MONEY_FLOWS_CACHE (last good flows),
 //    FX_RATES (THB per unit from the last price refresh),
-//    SEC_API_KEY (Thai SEC Open API key for fund NAVs, set by hand, never in code), SEC_FUND_IDS (fund → SEC project id cache).
+//    SEC_API_KEY (Thai SEC Open API key for fund NAVs, set by hand, never in code), SEC_FUND_IDS (fund → SEC project id cache),
+//    FN_FUND_IDS (fund → Finnomena fund id cache).
 // ============================================================
 
 var SHEET = {

@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-06
+- Mutual fund prices are now about a day old instead of 9–10 days: they come from Finnomena first (the last business day's NAV), and the Thai SEC fills in when Finnomena has nothing. The SEC turned out to publish NAVs 9–10 days late, which is why it answered "nothing" before; it now looks back 30 days. Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-12-05
 - Mutual fund prices: the Thai SEC answered "nothing" for every fund, so the request now matches a client known to work with the live SEC: it asks for the whole fund (page size 100) and picks the class itself, and looks back 12 days instead of 7. Needs the backend redeployed (it deploys from `main` automatically).
 
