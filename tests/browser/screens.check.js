@@ -219,7 +219,7 @@ const bootstrap = {
     await check(theme + ': new fund: the hint says funds are priced from the Thai SEC', async () => {
       await page.evaluate(() => openTrade('buy'));
       await page.selectOption('#tr-kind', 'fund');
-      assert.match(await page.locator('#tr-new .fx-hint').textContent(), /e\.g\. KFSSF, or SEC:K-USA-A\(A\) for one class — the daily NAV comes from the Thai SEC/);
+      assert.match(await page.locator('#tr-new .fx-hint').textContent(), /e\.g\. KFSSF, or SEC:K-USA-A\(A\) for one class — the daily NAV comes from Finnomena .*, or from the Thai SEC/);
       await page.waitForTimeout(450);
       await fits(page);
       await shot(page, 'sec-hint-' + theme);

@@ -1,7 +1,7 @@
 // ── Third source: the Thai SEC's daily fund NAV ──────────────
 // Google Finance and Yahoo have no Thai mutual fund prices; the Thai SEC Open API does, with a free subscription key.
 // A fund holding (kind "fund") whose Symbol is its SEC abbreviation ("KFSSF", or "SEC:KFSSF"; a class as "SEC:KFSSF-A")
-// is priced here when Google Finance and Yahoo have nothing (refreshPrices, src/11_prices.gs).
+// is priced here when Google Finance and Finnomena have nothing (refreshPrices, src/11_prices.gs).
 // Key: the Script Property SEC_API_KEY (set by hand; never in code, logs or tests). It is sent in the
 // Ocp-Apim-Subscription-Key header, the only way the API accepts it.
 // The API (V2, https://api.sec.or.th): as described by the open-source client github.com/jwitmann/sec-go v0.6.0
@@ -16,7 +16,7 @@
 // ({ "<symbol>": { proj, cls } }); delete that property to look them up again.
 var SEC_API = "https://api.sec.or.th/v2/fund/";
 var SEC_IDS = "SEC_FUND_IDS";
-var SEC_NAV_DAYS = 12;                             // weekends and long holidays: the latest NAV of the last 12 days
+var SEC_NAV_DAYS = 30;                             // the SEC runs 9–10 days behind: the latest NAV of the last 30 days
 
 // The SEC abbreviation for a holding, or "" (only funds; other exchanges' symbols are never sent to the SEC)
 function secSymbol(h) {
@@ -101,7 +101,7 @@ function secNavQuotes(syms, raw) {
   });
   need.forEach(function(s){ if (!out[s] && !ids[s]) out[s] = { error: "fund not found at the SEC — check the abbreviation (e.g. KFSSF, or SEC:KFSSF-A for a class)" }; });
   if (found) props.setProperty(SEC_IDS, JSON.stringify(ids));
-  // 2) the latest NAV of the last 12 days (one request per fund, all at once)
+  // 2) the latest NAV of the last 30 days (one request per fund, all at once)
   var navFor = syms.filter(function(s){ return !out[s]; });
   if (!navFor.length) return out;
   var end = todayStr(), start = Utilities.formatDate(new Date(Date.now() - SEC_NAV_DAYS * 86400000), "GMT+7", "yyyy-MM-dd");

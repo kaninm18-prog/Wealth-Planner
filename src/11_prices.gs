@@ -6,7 +6,8 @@
 //  • Holdings with a Symbol get today's price: "PTT.BK" or "BKK:PTT" (Thai stocks), "NASDAQ:AAPL",
 //    "CURRENCY:BTCTHB"… Prices in other currencies are converted to baht at today's rate.
 //  • Gold (kind gold, unit oz / baht-weight / gram, or symbol XAUUSD, GOLD:BAHT, GOLD:GRAM) follows spot gold.
-// Thai mutual funds are not in GOOGLEFINANCE or Yahoo: they come from the Thai SEC's daily NAV (src/16_sec_nav.gs).
+// Thai mutual funds are not in GOOGLEFINANCE or Yahoo: they come from Finnomena (src/18_finnomena.gs, about a day old),
+// then the Thai SEC's daily NAV (src/16_sec_nav.gs, about 9–10 days old).
 // Gold has no stock symbol: it is priced from spot gold (XAU/USD, per troy ounce).
 // Thai 96.5% gold: 1 baht-weight = 15.244 g × 96.5% = 0.47295 oz of pure gold (an estimate — shops add a spread).
 var GOLD_UNITS = { OZ: 1, BAHT: 0.47295, GRAM: 1 / 31.1035 };
@@ -134,8 +135,19 @@ function refreshPrices() {
       result.sources[h.name] = "Yahoo Finance (" + ySym[i] + ")";
     } else why[i] = ySym[i] ? (q && q.error) || "no price" : "no price from Google Finance, and no other source for this symbol";
   });
-  // 1c) Thai mutual funds that neither could price: the Thai SEC's NAV (THB, the latest of the last 12 days)
+  // 1c) Thai mutual funds that neither could price: Finnomena's NAV (THB, usually the last business day's)
   var navDate = {};
+  var fSym = data.map(function(h, i){ return why[i] !== undefined ? secSymbol(h) : ""; });
+  var fnq = finnomenaQuotes(fSym.filter(function(s, i){ return s && fSym.indexOf(s) === i; })), fnWhy = {};
+  data.forEach(function(h, i) {
+    if (!fSym[i]) return;
+    var q = fnq[fSym[i]];
+    if (q && q.price) {
+      px[i][1] = q.price; px[i][2] = "THB"; navDate[i] = q.date; delete why[i];
+      result.sources[h.name] = "Finnomena (" + fSym[i] + ", NAV of " + q.date + ")";
+    } else fnWhy[i] = (q && q.error) || "no NAV from Finnomena";
+  });
+  // 1d) what Finnomena couldn't price: the Thai SEC's NAV (THB, the latest of the last 30 days; about 9–10 days old)
   var sSym = data.map(function(h, i){ return why[i] !== undefined ? secSymbol(h) : ""; });
   var sq = secNavQuotes(sSym.filter(function(s, i){ return s && sSym.indexOf(s) === i; }));
   data.forEach(function(h, i) {
@@ -144,7 +156,8 @@ function refreshPrices() {
     if (q && q.price) {
       px[i][1] = q.price; px[i][2] = "THB"; navDate[i] = q.date; delete why[i];
       result.sources[h.name] = "Thai SEC (" + sSym[i] + ", NAV of " + q.date + ")";
-    } else why[i] = "no price from Google Finance" + (ySym[i] ? " or Yahoo" : "") + "; " + ((q && q.error) || "no price from the SEC");
+    } else why[i] = "no price from Google Finance" + (ySym[i] ? " or Yahoo" : "") + "; " + (fnWhy[i] ? fnWhy[i] + "; " : "") +
+      ((q && q.error) || "no price from the SEC");
   });
   // 2) exchange rates for every non-THB quote currency and broker currency
   var curs = {}, brokers = brokerRows();
@@ -211,16 +224,20 @@ function testPriceSources() {
   // Funds are also asked from the SEC (even if Google or Yahoo answered), with the raw answers, so a live run shows
   // exactly what the SEC sends back. The key itself is never shown.
   var ss = hs.map(secSymbol), raw = [], sq = secNavQuotes(ss.filter(function(s, i){ return s && ss.indexOf(s) === i; }), raw);
+  var fraw = [], fq = finnomenaQuotes(ss.filter(function(s, i){ return s && ss.indexOf(s) === i; }), fraw);
   var lines = hs.map(function(h, i) {
     var q = ys[i] ? yq[ys[i]] : null, s = ss[i] ? sq[ss[i]] : null;
     return h.name + " — Google Finance: " + (goodNumber(g[i][1]) ? g[i][1] : "none") +
       " · Yahoo " + (ys[i] || "(no symbol)") + ": " + (q ? (q.price ? q.price + " " + q.cur : q.error) : "not asked") +
-      (ss[i] ? " · SEC " + ss[i] + ": " + (s && s.price ? s.price + " THB (NAV of " + s.date + ")" : (s && s.error) || "no answer") : "");
+      (ss[i] ? " · SEC " + ss[i] + ": " + (s && s.price ? s.price + " THB (NAV of " + s.date + ")" : (s && s.error) || "no answer") : "") +
+      (ss[i] ? " · Finnomena: " + (fq[ss[i]] && fq[ss[i]].price ? fq[ss[i]].price + " THB (NAV of " + fq[ss[i]].date + ")"
+                                                                 : (fq[ss[i]] && fq[ss[i]].error) || "no answer") : "");
   });
   var usd = yahooQuotes(["USDTHB=X"])["USDTHB=X"];
   lines.push("USD → THB on Yahoo: " + (usd && usd.price ? usd.price : (usd && usd.error)));
   lines.push("SEC_API_KEY: " + (PropertiesService.getScriptProperties().getProperty("SEC_API_KEY") ? "set" : "not set"));
   raw.forEach(function(r){ lines.push("SEC raw — " + r); });
+  fraw.forEach(function(r){ lines.push("Finnomena raw — " + r); });
   Logger.log(lines.join("\n") || "No holdings with automatic prices.");
   return lines;
 }
