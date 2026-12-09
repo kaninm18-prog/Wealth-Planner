@@ -19,6 +19,28 @@ function plHtml(v, base) {
   var pct = base > 0 ? ' (' + (v >= 0 ? '+' : '') + (v / base * 100).toFixed(1) + '%)' : '';
   return '<span class="' + cls + '">' + (v > 0.005 ? '+' : v < -0.005 ? '−' : '') + fmtMoney(Math.abs(v)) + pct + '</span>';
 }
+// The same in another currency (USD figures of a holding or broker)
+function plCurHtml(v, base, cur) {
+  var cls = v > 0.005 ? 'pl-pos' : v < -0.005 ? 'pl-neg' : 'pl-zero';
+  var pct = base > 0 ? ' (' + (v >= 0 ? '+' : '') + (v / base * 100).toFixed(1) + '%)' : '';
+  return '<span class="' + cls + '">' + (v > 0.005 ? '+' : v < -0.005 ? '−' : '') + fmtCur(Math.abs(v), cur) + pct + '</span>';
+}
+// A holding traded in a foreign currency (e.g. gold at MTS in USD): its figures in that currency.
+// Exchange-rate gains are only in the baht figures above.
+function inCurrencyHtml(h) {
+  var u = h.inCurrency;
+  if (!u) return '';
+  if (u.mixed) return '<div class="fx-hint">Some entries have no ' + recEsc(u.currency) + ' amount, so no ' + recEsc(u.currency) + ' figures are shown for this holding.</div>';
+  var c = u.currency, stats = [
+    ['Value', u.value === null ? '—' : fmtCur(u.value, c), u.value === null ? 'no ' + recEsc(c) + ' rate yet' : '1 ' + recEsc(c) + ' = ' + fmtMoney(u.rate)],
+    ['Unrealised', u.unrealized === null ? '—' : plCurHtml(u.unrealized, u.cost, c), 'cost ' + fmtCur(u.cost, c)],
+    ['Realised', plCurHtml(u.realized, 0, c), 'from sales'],
+    ['Fees', u.fees === null ? '—' : fmtCur(u.fees, c), u.fees === null ? 'a fee was entered in ฿ only' : 'buys and sales']
+  ];
+  return '<div class="card-title" style="margin-top:14px">In ' + recEsc(c) + '</div><div class="hd-grid">' + stats.map(function(x) {
+      return '<div class="hd-stat"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div><div class="s">' + x[2] + '</div></div>';
+    }).join('') + '</div><div class="hold-sub" style="margin:4px 2px 0">Exchange-rate gains are only in the ฿ figures.</div>';
+}
 function fmtMonY(d) { var p = String(d).split('-'); return SHORT_MON[parseInt(p[1], 10) - 1] + ' ' + p[0].slice(2); }
 // Today's price for one unit (share, baht-weight…): baht, plus the quote currency when it's foreign and its rate is known.
 function unitPriceHtml(h) {
@@ -208,7 +230,7 @@ function openHolding(id) {
   var priceLabel = asset ? 'Current value (฿)' : 'Current price per ' + (h.unit ? recEsc(h.unit.replace(/s$/, '')) : 'unit') + ' (฿)';
   document.getElementById('hd-body').innerHTML = '<div class="hd-grid">' + stats.map(function(x) {
       return '<div class="hd-stat"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div>' + (x[2] ? '<div class="s">' + x[2] + '</div>' : '') + '</div>';
-    }).join('') + '</div>' + placeholderNoteHtml(h) + lockBoxHtml(h) +
+    }).join('') + '</div>' + (asset ? '' : inCurrencyHtml(h)) + placeholderNoteHtml(h) + lockBoxHtml(h) +
     (h.quantity > 0 ? '<div class="hd-price"><div class="form-group"><label class="form-label">' + priceLabel + '</label>' +
       '<input type="number" class="form-control" id="hd-price" inputmode="decimal" step="any" value="' + (asset ? (h.value || '') : (h.currentPrice || '')) + '"></div>' +
       '<button class="btn btn-primary btn-sm" style="width:auto" onclick="updateHoldingPrice()">Update</button></div>' : '') +

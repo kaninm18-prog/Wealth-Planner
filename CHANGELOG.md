@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-09
+- Profit in USD for what you trade in USD (MTS Gold): a broker's detail now shows **money put in** (opening cash + deposits − withdrawals), its **profit** and return %, and where the profit came from (closed trades, holdings sold, holdings still held, dividends, fees). A holding bought and sold in USD also shows its value, unrealised and realised P/L and fees **in USD**, under the baht figures. Exchange-rate gains are only in the baht figures. Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-12-06
 - Mutual fund prices are now about a day old instead of 9–10 days: they come from Finnomena first (the last business day's NAV), and the Thai SEC fills in when Finnomena has nothing. The SEC turned out to publish NAVs 9–10 days late, which is why it answered "nothing" before; it now looks back 30 days. Needs the backend redeployed (it deploys from `main` automatically).
 
