@@ -350,6 +350,11 @@
       <button class="btn btn-primary btn-sm" onclick="saveBirthDate()">Save birth date</button>
     </div>
     <div class="card" style="margin-bottom:12px">
+      <div class="card-title">Backup</div>
+      <div class="balance-mode-desc" id="backup-status" style="margin-bottom:8px"></div>
+      <button class="btn btn-ghost btn-sm" id="backup-btn" onclick="backupNow()">☁️ Back up now</button>
+    </div>
+    <div class="card" style="margin-bottom:12px">
       <div class="card-title">PIN lock</div>
       <div class="balance-mode-desc" style="margin-bottom:8px">The app asks for your PIN every time it opens, and after 5 minutes in the background.</div>
       <div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="changePin()">Change PIN</button><button class="btn btn-ghost btn-sm" onclick="lockNow()">🔒 Lock now</button></div>

@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════
 // Shown in Settings so you can tell whether the phone has the latest update.
 // Bump with every release: the date of the newest CHANGELOG.md heading (add .2, .3 for more the same day).
-var APP_VERSION = '2026.12.09';
+var APP_VERSION = '2026.12.16';
 // Storage keys start with "wealth": Money Tracker lives on the same github.io address and shares localStorage.
 // The URL is kept in plain text (it is useless without the token). The token is only in memory while the app is
 // unlocked; at rest it is in the encrypted vault (js/lock.js). Starting, locking and unlocking: js/lockscreen.js.
@@ -57,6 +57,7 @@ function openSettings() {
   document.getElementById('settings-url').value = SCRIPT_URL;
   document.getElementById('settings-token').value = '';     // never put the token back into the page
   document.getElementById('settings-birth').value = portfolioMeta.birthDate || '';
+  renderBackupStatus();
   document.getElementById('app-version').textContent = 'Version ' + APP_VERSION;
   openModal('settings-modal');
 }
@@ -99,6 +100,7 @@ function api(payload, retries) {
 // One round-trip on open: holdings, prices, portfolio settings, trades and brokers (once the backend sends them).
 var holdings = [], holdingTotals = emptyTotals();
 var priceInfo = null, loaded = false;
+var backupInfo = null;              // { last, weekly } from bootstrap; null = a backend from before backups
 var fxRates = {};                   // last exchange rates (js/holdings.js); kept encrypted at rest
 function emptyTotals() { return { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 }; }
 function loadAll() {
@@ -107,6 +109,7 @@ function loadAll() {
     if (!d || !d.ok) { st.textContent = 'Not connected: ' + ((d && d.error) || 'no answer'); st.style.display = ''; return; }
     st.style.display = 'none';
     if (d.prices) priceInfo = d.prices;
+    backupInfo = d.backup || null;
     if (d.holdings && d.holdings.ok) { holdings = d.holdings.holdings || []; holdingTotals = d.holdings.totals || holdingTotals; }
     if (d.portfolio && d.portfolio.ok) setPortfolioMeta(d.portfolio);
     if (d.trades) setTrades(d.trades);
@@ -121,11 +124,12 @@ function loadAll() {
 // On lock: forget everything loaded from the sheet and empty what was rendered from it.
 // Anything new that holds your data (a variable or a part of the page) must be reset here too.
 function clearAppData() {
-  holdings = []; holdingTotals = emptyTotals(); priceInfo = null; loaded = false; fxRates = {};
+  holdings = []; holdingTotals = emptyTotals(); priceInfo = null; backupInfo = null; loaded = false; fxRates = {};
   brokerData = null; editBrokerName = null; openHoldingId = null; holdCollapsed = {};
   trades = null; tradesLoading = false; journalOn = true; tjPending = null; packPending = null;
   portfolioMeta = { targets: {}, benchmarkSymbol: 'INDEXBKK:SET', benchmark: null, birthDate: '', tradeCount: 0 };
   document.getElementById('settings-birth').value = '';
+  document.getElementById('backup-status').textContent = '';
   document.querySelectorAll('.modal-overlay.open, .annual-modal-overlay.open').forEach(function(m){ m.classList.remove('open'); });
   ['header-total-sub', 'home-totals', 'brokers-section', 'hd-title', 'hd-body', 'hd-actions', 'hd-history', 'bk-body', 'bk-title',
     'pf-body', 'pack-summary', 'tji-summary', 'broker-list', 'tr-holding', 'tr-lock-warn', 'sw-from', 'sw-to', 'sw-preview'].forEach(function(id) {

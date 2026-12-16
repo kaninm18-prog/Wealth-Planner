@@ -38,7 +38,7 @@
 //    _Export_Values    → Account | Currency | Value | ValueTHB | AsOf          one row per broker + "Other assets" (C7)
 //    _Export_Dividends → Id | Date | Holding | Amount (THB) | OrigAmount | Currency | Tax (THB) | Account   WD… Ids only (C8)
 //  Read from Money Tracker: its tab _Export_LinkedFlows → Id | Date | Account | Amount | Currency (deposits − / withdrawals).
-//  Script Properties: BIRTH_DATE (yyyy-MM-dd, for the RMF lock), BENCH, BENCH_SYMBOL (comparison index), LAST_PRICE_REFRESH, PRICES_DAILY, PRICE_FAILED (why each holding got no price),
+//  Script Properties: LAST_BACKUP, BACKUP_WEEKLY (src/19_backup.gs), BIRTH_DATE (yyyy-MM-dd, for the RMF lock), BENCH, BENCH_SYMBOL (comparison index), LAST_PRICE_REFRESH, PRICES_DAILY, PRICE_FAILED (why each holding got no price),
 //    MONEY_SHEET_ID (Money Tracker's spreadsheet id, set by hand, never in code), MONEY_FLOWS_CACHE (last good flows),
 //    FX_RATES (THB per unit from the last price refresh),
 //    SEC_API_KEY (Thai SEC Open API key for fund NAVs, set by hand, never in code), SEC_FUND_IDS (fund → SEC project id cache),

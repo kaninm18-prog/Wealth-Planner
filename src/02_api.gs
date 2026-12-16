@@ -44,6 +44,7 @@ function dispatch(p) {
       case "deleteHoldingTxn":       return deleteHoldingTxn(p);
       case "addSwitch":              return addSwitch(p);
       case "refreshPrices":          return jsonResponse(refreshPrices());
+      case "backupNow":              return jsonResponse({ ok: true, name: backupNow(), last: todayStr() });
       case "setTargets":             return setTargets(p);
       case "setBenchmark":           return setBenchmark(p);
       case "setBirthDate":           return setBirthDate(p);
@@ -74,5 +75,6 @@ function bootstrap(p) {
   var props = PropertiesService.getScriptProperties();
   return jsonResponse({ ok: true, sheet: SpreadsheetApp.getActiveSpreadsheet().getName(), today: todayStr(),
     holdings: hld, portfolio: pf, trades: tr, brokers: brokers,
-    prices: { last: props.getProperty("LAST_PRICE_REFRESH") || "", daily: !!props.getProperty("PRICES_DAILY") } });
+    prices: { last: props.getProperty("LAST_PRICE_REFRESH") || "", daily: !!props.getProperty("PRICES_DAILY") },
+    backup: { last: props.getProperty("LAST_BACKUP") || "", weekly: !!props.getProperty("BACKUP_WEEKLY") } });
 }
