@@ -84,7 +84,7 @@ function lockedLots(mine, today) {
 }
 
 function holdingsData() {
-  var txns = holdingTxnRows(), today = todayStr(), firstBuy = firstBuyDates(txns), failed = priceFailures();
+  var txns = holdingTxnRows(), today = todayStr(), firstBuy = firstBuyDates(txns), failed = priceFailures(), fx = savedFxRates();
   var holdings = sheetToRows(getSheet(SHEET.HOLDINGS), function(d, ri) {
     var kind = String(d[2] || "other");
     return { rowIndex: ri, id: String(d[0] || ""), name: String(d[1] || ""), kind: kind,
@@ -127,12 +127,44 @@ function holdingsData() {
     h.proceeds = round2(mine.reduce(function(a, t){ return a + (t.type === "sell" ? t.amount : 0); }, 0));
     var trades = mine.filter(function(t){ return t.type !== "dividend"; });
     h.firstDate = trades.length ? trades[0].date : ""; h.lastDate = trades.length ? trades[trades.length - 1].date : "";
+    h.inCurrency = holdingInCurrency(h, mine, fx);
     totals.value += h.value; totals.cost += h.cost; totals.unrealized += h.unrealized;
     totals.realized += h.realized; totals.dividends += h.dividends;
     totals[h.group === "investment" ? "investments" : "assets"] += h.value;
   });
   Object.keys(totals).forEach(function(k){ totals[k] = round2(totals[k]); });
   return { ok: true, holdings: holdings, totals: totals };
+}
+
+// ── P/L in the currency a holding was traded in (display only) ──
+// A holding whose every buy and sale has an exact foreign amount (OrigAmount + Currency, e.g. gold at MTS in USD)
+// also gets its cost, value and P/L in that currency, by the same average-cost method as the THB figures.
+// Value = the THB value ÷ today's rate, the rate the price refresh used to turn the quote into baht.
+// Exchange-rate gains are therefore not in these figures (they are in the THB ones). null when any entry is in
+// THB or another currency ("mixed"), so a wrong number is never shown.
+function savedFxRates() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("FX_RATES") || "{}") || {}; }
+  catch (e) { return {}; }
+}
+function holdingInCurrency(h, mine, fx) {
+  var moves = mine.filter(function(t){ return t.type === "buy" || t.type === "sell"; });
+  if (!moves.length) return null;
+  var cur = moves[0].currency;
+  if (!cur || cur === "THB") return null;
+  if (moves.some(function(t){ return t.currency !== cur || !(t.origAmount > 0); })) return { currency: cur, mixed: true };
+  var qty = 0, cost = 0, realized = 0, fees = 0, feesKnown = true;
+  moves.forEach(function(t) {
+    if (t.fee) { if (t.feeOrig > 0) fees += t.feeOrig; else feesKnown = false; }
+    if (t.type === "buy") { qty += t.quantity; cost += t.origAmount; return; }
+    var out = qty > 0 ? cost / qty * t.quantity : 0;
+    realized += t.origAmount - out; qty -= t.quantity; cost -= out;
+    if (qty < 1e-9) { qty = 0; cost = 0; }
+  });
+  var rate = toFloat(fx[cur]), value = rate > 0 && h.priced ? h.value / rate : null;
+  return { currency: cur, mixed: false, cost: round2(cost), realized: round2(realized),
+    fees: feesKnown ? round2(fees) : null,                         // null: a fee was only entered in THB
+    value: value === null ? null : round2(value), unrealized: value === null ? null : round2(value - cost),
+    rate: rate > 0 ? rate : null };
 }
 
 // ── Where the current price came from ──

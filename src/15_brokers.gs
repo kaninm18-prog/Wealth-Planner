@@ -242,6 +242,19 @@ function brokerLedger() {
         from.map(function(x){ return x || OTHER_ASSETS; }).join(", "));
       from.forEach(function(x){ if (x && x !== t.account) warn(broker(x), MOVED); });
     });
+  // Average cost of each holding bought and sold at each broker, in the broker's currency (the same amounts as
+  // the cash above): what was realised on sales, and what the units still bought here cost. For the summary below.
+  var lotAt = {};                                         // broker → holding → { qty, cost }; broker → realised
+  txns.filter(function(t){ return t.account && (t.type === "buy" || t.type === "sell"); })
+    .sort(function(a, b){ return a.date === b.date ? a.rowIndex - b.rowIndex : a.date.localeCompare(b.date); })
+    .forEach(function(t) {
+      var b = broker(t.account), L = lotAt[b.name] || (lotAt[b.name] = { realized: 0, h: {} });
+      var x = L.h[t.holdingId] || (L.h[t.holdingId] = { qty: 0, cost: 0 }), amt = txnAmt(b, t.amount, t.origAmount, t.currency);
+      if (t.type === "buy") { x.qty += t.quantity; x.cost += amt; return; }
+      var n = Math.min(t.quantity, x.qty), out = x.qty > 0 ? x.cost / x.qty * n : 0;
+      L.realized += amt - out; x.qty -= n; x.cost -= out;
+      if (x.qty < 1e-9) { x.qty = 0; x.cost = 0; }
+    });
   // Market value of a slice of a holding: its share of the holding's value (qty × price, or cost when unpriced)
   function positions(key) {
     var out = [], thb = 0;
@@ -265,12 +278,13 @@ function brokerLedger() {
     var R = b.rate > 0 ? b.rate : 0;
     var cash = b.opening + b.deposits + b.withdrawals - b.buys + b.sells - b.fees + b.dividends + b.trades;
     var held = R ? pos.thb / R : 0, value = cash + held;
+    var summary = brokerSummary(b, pos, held, value, lotAt[b.name]);
     check.cashThb += cash * R; check.rowsThb += value * R;
     return { name: b.name, saved: b.saved, rowIndex: b.rowIndex, currency: b.currency, rate: b.rate, dividendsTo: b.dividendsTo, note: b.note,
       opening: round2(b.opening), deposits: round2(b.deposits), withdrawals: round2(b.withdrawals), buys: round2(b.buys), sells: round2(b.sells), fees: round2(b.fees),
       dividends: round2(b.dividends), dividendsElsewhere: round2(b.dividendsElsewhere), trades: round2(b.trades),
       cash: round2(cash), cashThb: round2(cash * R), holdings: round2(held), holdingsThb: round2(pos.thb),
-      value: round2(value), valueThb: round2(value * R), unknown: b.unknown, warnings: b.warnings, positions: pos.list };
+      value: round2(value), valueThb: round2(value * R), unknown: b.unknown, warnings: b.warnings, positions: pos.list, summary: summary };
   });
   var oth = positions("");
   check.rowsThb += oth.thb;
@@ -280,6 +294,32 @@ function brokerLedger() {
   Object.keys(check).forEach(function(k){ check[k] = round2(check[k]); });
   return { ok: true, brokers: brokers, other: other, check: check,
     flows: { setUp: flows.setUp, status: flows.status, asOf: flows.asOf, error: flows.error } };
+}
+
+// ── Account summary, in the broker's currency (display only) ──
+// Money put in = opening cash (counted as put in when the broker was set up) + deposits − withdrawals.
+// Profit = value now − money put in, and where it came from:
+//   trades (closed trades' net) + realised on holdings sold + unrealised on holdings still here
+//   + dividends paid to the broker − fees − moved out (holdings that left without cash, at their cost here).
+// The parts add up to the profit exactly (the last cent of rounding goes to unrealised).
+function brokerSummary(b, pos, held, value, lots) {
+  var putIn = b.opening + b.deposits + b.withdrawals, profit = value - putIn;
+  var realized = lots ? lots.realized : 0, remaining = 0, moved = 0;
+  var hereQty = {};
+  pos.list.forEach(function(p){ hereQty[p.id] = p.quantity; });
+  if (lots) Object.keys(lots.h).forEach(function(hid) {
+    var x = lots.h[hid], q = Math.min(x.qty, Math.max(hereQty[hid] || 0, 0)), avg = x.qty > 0 ? x.cost / x.qty : 0;
+    remaining += avg * q;
+    moved += avg * (x.qty - q);                          // e.g. a gold bar taken home: it left at its cost
+  });
+  var parts = { trades: round2(b.trades), realized: round2(realized), dividends: round2(b.dividends),
+    fees: round2(-b.fees), movedOut: round2(-moved) };
+  var sum = 0;
+  Object.keys(parts).forEach(function(k){ sum += parts[k]; });
+  parts.unrealized = round2(round2(profit) - sum);       // = held − remaining cost, up to rounding
+  return { currency: b.currency, putIn: round2(putIn), value: round2(value), profit: round2(profit),
+    returnPct: putIn > 0 ? Math.round(profit / putIn * 10000) / 100 : null, parts: parts,
+    unrealizedCheck: round2(held - remaining), dividendsElsewhere: round2(b.dividendsElsewhere), unknown: b.unknown };
 }
 
 // ── Export tabs ──────────────────────────────────────────────
