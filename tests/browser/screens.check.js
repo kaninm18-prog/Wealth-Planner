@@ -317,6 +317,35 @@ const bootstrap = {
       assert.equal(await page.inputValue('#tr-lock'), '', 'already 55 and held 5 years: nothing to lock');
       await page.evaluate(() => { portfolioMeta.birthDate = '1990-06-15'; });
     });
+    await check(theme + ': USD gold at MTS: the holding shows its USD figures; the broker shows put in, profit and its parts', async () => {
+      await page.evaluate(() => {
+        holdings.push({ id: 'HU', name: 'MTS Gold BG', kind: 'gold', group: 'investment', symbol: '', unit: 'oz', note: '', quantity: 1.5,
+          value: 126000, cost: 110250, unrealized: 15750, realized: 8750, dividends: 0, fees: 35, taxWithheld: 0, avgCost: 73500, priced: true,
+          currentPrice: 84000, priceDate: '2026-11-20', autoPrice: true, priceSource: 'market', invested: 147000, proceeds: 45500,
+          firstDate: '2026-11-02', lastDate: '2026-11-10', firstBuy: '2026-11-02', lots: [], lockedQty: 0, freeQty: 1.5,
+          txns: [{ id: 'XU', type: 'buy', date: '2026-11-02', quantity: 2, price: 70000, amount: 140000, account: 'MTS Gold (USD)', fee: 35, note: '', origAmount: 4000, currency: 'USD' }],
+          inCurrency: { currency: 'USD', mixed: false, cost: 3150, realized: 250, fees: 1, value: 3600, unrealized: 450, rate: 35 } });
+        brokerData.brokers.push({ name: 'MTS Gold (USD)', currency: 'USD', rate: 35, saved: true, dividendsTo: '', opening: 5000, deposits: 500, withdrawals: -100,
+          buys: 4200, sells: 1300, fees: 1, dividends: 0, trades: 47, cash: 2546, cashThb: 89110, holdings: 3600, holdingsThb: 126000, value: 6146, valueThb: 215110,
+          positions: [{ id: 'HU', name: 'MTS Gold BG', kind: 'gold', quantity: 1.5, valueThb: 126000 }], warnings: [],
+          summary: { currency: 'USD', putIn: 5400, value: 6146, profit: 746, returnPct: 13.81, dividendsElsewhere: 0, unknown: false,
+            parts: { trades: 47, realized: 250, dividends: 0, fees: -1, movedOut: 0, unrealized: 450 } } });
+        openHolding('HU');
+      });
+      const usd = await page.locator('#hd-body').innerText();
+      assert.match(usd, /In USD/i); assert.match(usd, /\$3,600\.00/); assert.match(usd, /\+\$450\.00 \(\+14\.3%\)/); assert.match(usd, /\+\$250\.00/);
+      assert.match(usd, /Exchange-rate gains are only in the ฿ figures/);
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(500); await page.locator('#holding-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-holding-usd.png') }); }
+      await page.evaluate(() => { closeModal('holding-modal'); openBroker('MTS Gold (USD)'); });
+      const bk = await page.locator('#bk-body').innerText();
+      assert.match(bk, /Put in\s+\$5,400\.00/i); assert.match(bk, /\+\$746\.00/); assert.match(bk, /\+13\.81% of what was put in/);
+      for (const re of [/Closed trades[\s\S]*\+\$47\.00/, /Sold holdings[\s\S]*\+\$250\.00/, /Holdings still here[\s\S]*\+\$450\.00/, /Fees[\s\S]*−\$1\.00/]) assert.match(bk, re);
+      assert.doesNotMatch(bk, /Moved out/, 'a zero part is not listed');
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(500); await page.locator('#broker-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-broker-usd.png') }); }
+      await page.evaluate(() => { closeModal('broker-modal'); holdings.pop(); brokerData.brokers.pop(); });
+    });
     await check(theme + ': lock forgets the folded groups; the Type | Broker choice stays', async () => {
       await page.evaluate(() => openTrade('sell', 'H2'));
       await page.fill('#tr-qty', '900');

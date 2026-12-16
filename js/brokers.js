@@ -77,6 +77,24 @@ function openBroker(name) {
   brokerFormUpdate();
   openModal('broker-modal');
 }
+// Money put in (opening cash + deposits − withdrawals), profit, and where it came from. The parts add up to the profit.
+function brokerSummaryHtml(b) {
+  var s = b.summary;
+  if (!s || b.unknown) return '';
+  var c = s.currency, p = s.parts;
+  var html = '<div class="card-title" style="margin-top:14px">Profit</div><div class="hd-grid">' + [
+    ['Put in', fmtSigned(s.putIn, c), 'opening cash + deposits − withdrawals'],
+    ['Profit', plCurHtml(s.profit, 0, c), s.returnPct === null ? '' : (s.returnPct >= 0 ? '+' : '') + s.returnPct.toFixed(2) + '% of what was put in']
+  ].map(function(x){ return '<div class="hd-stat"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div><div class="s">' + x[2] + '</div></div>'; }).join('') + '</div>';
+  var rows = [['Closed trades', p.trades, 'after commission & swap'], ['Sold holdings', p.realized, 'realised'], ['Holdings still here', p.unrealized, 'unrealised, at today\'s price'],
+    ['Dividends', p.dividends, ''], ['Fees', p.fees, ''], ['Moved out without cash', p.movedOut, 'at what it cost here']];
+  html += rows.filter(function(r){ return Math.abs(r[1]) > 0.004 || r[0] === 'Closed trades' && b.trades; }).map(function(r) {
+    return '<div class="hd-txn"><div><div class="t">' + r[0] + '</div>' + (r[2] ? '<div class="d">' + r[2] + '</div>' : '') + '</div><div class="a">' + plCurHtml(r[1], 0, c) + '</div></div>';
+  }).join('') + '<div class="hd-txn"><div><div class="t"><b>Profit</b></div></div><div class="a"><b>' + plCurHtml(s.profit, 0, c) + '</b></div></div>';
+  if (s.dividendsElsewhere) html += '<div class="hold-sub" style="margin:4px 2px 0">Plus ' + fmtCur(s.dividendsElsewhere, c) + ' of dividends paid to ' + recEsc(b.dividendsTo) + '.</div>';
+  if (c !== 'THB') html += '<div class="hold-sub" style="margin:4px 2px 0">In ' + recEsc(c) + ': exchange-rate gains are not included.</div>';
+  return html;
+}
 function brokerDetailHtml(b) {
   var c = b.currency, f = function(v){ return fmtCur(v, c); };
   var stats = [
@@ -90,6 +108,7 @@ function brokerDetailHtml(b) {
   var html = '<div class="hd-grid">' + stats.map(function(x) {
     return '<div class="hd-stat"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div>' + (x[2] ? '<div class="s">' + x[2] + '</div>' : '') + '</div>';
   }).join('') + '</div>';
+  html += brokerSummaryHtml(b);
   html += '<div class="card-title" style="margin-top:14px">Cash</div>' + rows.filter(function(r){ return Math.abs(r[1]) > 0.004; }).map(function(r) {
     return '<div class="hd-txn"><div><div class="t">' + r[0] + '</div></div><div class="a">' + (r[1] < 0 ? '−' : '+') + f(Math.abs(r[1])) + '</div></div>';
   }).join('') + '<div class="hd-txn"><div><div class="t"><b>Cash</b></div></div><div class="a"><b>' + fmtSigned(b.cash, c) + '</b></div></div>';
