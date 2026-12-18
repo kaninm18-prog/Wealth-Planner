@@ -218,3 +218,66 @@ test('lock: wiring — lock.js loads before core.js, the service worker caches i
   // Every key this app writes starts with "wealth" (Money Tracker shares the origin)
   (js.match(/var LOCK_[A-Z_]*KEY = '[^']+'/g) || []).forEach(m => assert.match(m, /'wealth/));
 });
+
+// ── offline queue: entries saved without a connection (js/core.js flushQueue) ──
+test('lock: offline queue — saved encrypted with a count, read back on unlock, gone when empty', async () => {
+  const L = load(), s = fakeStorage();
+  const made = await L.lockCreate(s, PIN, TOKEN);
+  const q = [{ action: 'addHoldingTxn', id: 'Xq1', type: 'buy', holding: { name: 'SecretFundQQ' }, quantity: 5, price: 10 },
+             { action: 'addTrade', id: 'Kq2', symbol: 'XAUUSD' }];
+  await L.lockSaveQueue(s, made.key, q);
+  assert.ok(!s.dump().includes('SecretFundQQ') && !s.dump().includes('XAUUSD'), 'nothing readable at rest');
+  assert.equal(L.lockQueuedCount(s), 2, 'the count is readable while locked (for the reset warning)');
+  const r = await L.lockUnlock(s, PIN, Date.now());
+  assert.ok(r.ok);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.queue)), q);
+  await L.lockSaveQueue(s, made.key, []);
+  assert.equal(s.getItem(L.LOCK_QUEUE_KEY), null, 'an empty queue leaves nothing behind');
+  assert.equal(L.lockQueuedCount(s), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify((await L.lockUnlock(s, PIN, Date.now())).queue)), []);
+});
+
+test('lock: offline queue — unreadable with another key, cannot be swapped with the rates, wiped with the vault', async () => {
+  const L = load(), s = fakeStorage();
+  const made = await L.lockCreate(s, PIN, TOKEN);
+  await L.lockSaveQueue(s, made.key, [{ action: 'addTrade', id: 'K1' }]);
+  const other = await L.lockCreate(fakeStorage(), '111111', TOKEN);
+  assert.deepEqual(JSON.parse(JSON.stringify(await L.lockLoadQueue(s, other.key))), [], 'another key reads nothing');
+  assert.ok(s.getItem(L.LOCK_QUEUE_KEY), 'and the entries stay on the device');
+  const rates = s.getItem(L.LOCK_RATES_KEY);
+  s.setItem(L.LOCK_RATES_KEY, s.getItem(L.LOCK_QUEUE_KEY));            // the queue box put in the rates' place
+  assert.deepEqual(JSON.parse(JSON.stringify(await L.lockLoadRates(s, made.key))), {}, 'the label binds each box to its place');
+  s.setItem(L.LOCK_RATES_KEY, rates);
+  L.lockWipe(s);
+  assert.equal(s.getItem(L.LOCK_QUEUE_KEY), null, 'reset / 10th wrong PIN removes the queue too');
+});
+
+// ── Face ID: the PIN encrypted under a passkey's PRF secret (js/bio.js gives the secret after Face ID) ──
+const prfOf = n => new Uint8Array(32).fill(n);
+test('lock: Face ID — the PRF secret opens the stored PIN; another secret or an edited entry does not', async () => {
+  const L = load();
+  const cred = new Uint8Array([1, 2, 3, 4]), salt = prfOf(9);
+  const entry = await L.lockBioSeal(prfOf(7), PIN, cred, salt);
+  assert.equal(entry.cred, L.lockB64(cred)); assert.equal(entry.salt, L.lockB64(salt));
+  assert.equal(await L.lockBioOpen(prfOf(7), entry), PIN);
+  await assert.rejects(L.lockBioOpen(prfOf(8), entry));
+  await assert.rejects(L.lockBioOpen(prfOf(7), Object.assign({}, entry, { ct: entry.ct.slice(0, -4) + 'AAAA' })));
+  await assert.rejects(L.lockBioSeal(prfOf(7), '12345', cred, salt), 'only a valid 6-digit PIN is stored');
+});
+
+test('lock: Face ID — the entry never shows the PIN, is bound to its place, and is wiped with the vault', async () => {
+  const L = load(), s = fakeStorage();
+  const made = await L.lockCreate(s, PIN, TOKEN);
+  const entry = await L.lockBioSeal(prfOf(7), PIN, new Uint8Array([5]), prfOf(1));
+  L.lockBioWrite(s, entry);
+  assert.ok(L.lockBioRead(s));
+  assert.ok(!s.dump().includes(PIN) && !s.dump().includes(Buffer.from(PIN).toString('base64')), 'no PIN at rest');
+  // the queue box can't be passed off as the Face ID entry (each box is labelled with its own key name)
+  await L.lockSaveQueue(s, made.key, [{ action: 'addTrade', id: 'K1' }]);
+  const q = JSON.parse(s.getItem(L.LOCK_QUEUE_KEY));
+  await assert.rejects(L.lockBioOpen(prfOf(7), Object.assign({}, entry, { iv: q.iv, ct: q.ct })));
+  L.lockWipe(s);
+  assert.equal(L.lockBioRead(s), null);
+  L.lockBioWrite(s, { v: 1, cred: 'x' });
+  assert.equal(L.lockBioRead(s), null, 'an incomplete entry is ignored');
+});

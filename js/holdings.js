@@ -382,6 +382,7 @@ function saveSwitch() {
     btn.textContent = 'Save switch';
     if (!res.ok) { apiError(res); return; }
     closeModal('switch-modal');
+    if (res.queued) { toast(OFFLINE_SAVED, 4000); return; }
     toast('Switch saved');
     openHoldingId = res.toId;
     loadAll().then(function(){ if (holdingById(openHoldingId)) openHolding(openHoldingId); });
@@ -563,6 +564,7 @@ function saveTrade() {
     btn.textContent = 'Save';
     if (res.ok) {
       closeModal('trade-modal');
+      if (res.queued) { toast(OFFLINE_SAVED, 4000); return; }
       toast(div ? 'Dividend saved' : tradeType === 'sell' ? 'Sale saved' : 'Saved');
       openHoldingId = res.holdingId || id;
       loadAll().then(function(){ if (openHoldingId && holdingById(openHoldingId)) openHolding(openHoldingId); });

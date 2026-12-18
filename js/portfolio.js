@@ -465,7 +465,9 @@ function saveTradeForm() {
   api(t).then(function(res) {
     if (oldBackend(res)) { closeModal('tj-modal'); journalOff(); return; }
     if (!res.ok) { apiError(res); return; }
-    closeModal('tj-modal'); toast('Trade saved'); loadTrades();
+    closeModal('tj-modal');
+    if (res.queued) { toast(OFFLINE_SAVED, 4000); return; }
+    toast('Trade saved'); loadTrades();
   }).catch(function(){ toast('Needs a connection'); });
 }
 
