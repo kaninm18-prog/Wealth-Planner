@@ -9,7 +9,7 @@ is Money Tracker's `docs/stage-4-plan.md`. Read it before changing anything here
 | Part | Where | Notes |
 |---|---|---|
 | Front end | `index.html` + `css/app.css` + `js/*.js` | Plain browser scripts, **no build step, no modules, no frameworks**. All functions are global so `onclick="…"` works. |
-| PIN lock | `js/lock.js` (crypto + vault, no DOM) + `js/lockscreen.js` (screens, auto-lock) | The token, cached rates and the offline queue are encrypted at rest (`wealthLock_v1`, `wealthFxRates_v1`, `wealthQueue_v1`). Nothing is requested or shown until unlocked. |
+| PIN lock | `js/lock.js` (crypto + vault, no DOM) + `js/lockscreen.js` (screens, auto-lock) | The token, cached rates and the offline queue are encrypted at rest (`wealthLock_v1`, `wealthFxRates_v1`, `wealthQueue_v1`). Nothing is requested or shown until unlocked. Face ID (`js/bio.js`, same file as Money Tracker's): a passkey's PRF secret encrypts the PIN (`wealthLockBio_v1`, `lockBioSeal`); unlocking with Face ID decrypts the PIN and opens the vault as typing it would. Change PIN turns it off; a wipe removes it. |
 | Offline shell | `sw.js` | Network-first for the app's own files. Bump `CACHE` when you add/rename a cached file. Only ever delete caches named `wealth-planner-…`. |
 | Back end | `src/*.gs` (Google Apps Script) | One web app, `doPost` → `route(p)` in `src/02_api.gs` dispatches on `p.action`. Files are numbered: Apps Script loads them in name order and they share **one global scope**. |
 | Database | Google Sheet "Wealth Planner" | One tab per data type. Column layout is documented at the top of `src/00_config.gs`. |
@@ -42,7 +42,7 @@ New buys/sales/dividends, trades and fund switches made offline are queued and s
   Keep the front end working on older phones (no syntax newer than what's already used).
 - PIN lock: never write the token or anything read from the sheet to `localStorage` in plain text (encrypt it with `lockKey`
   like `lockSaveRates`, or keep it in memory only). Every new variable or part of the page that holds such data must be
-  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js` and `screens.check.js`; need Playwright). CI runs them on every push and PR.
+  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js`, `screens.check.js` and `faceid.check.js`; need Playwright). CI runs them on every push and PR.
 - Helpers in `src/01_helpers.gs` match Money Tracker's, so code can be ported unchanged.
 - New back-end action: add a `case` in `route()` + the function in the right feature file + a test.
 - New tab: add it to `SHEET` and its headers to `HEADERS` in `src/00_config.gs`; if it has an `Id` column, set `ID_COL`.

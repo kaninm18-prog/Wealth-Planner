@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════
 // Shown in Settings so you can tell whether the phone has the latest update.
 // Bump with every release: the date of the newest CHANGELOG.md heading (add .2, .3 for more the same day).
-var APP_VERSION = '2026.12.18';
+var APP_VERSION = '2026.12.18.2';
 // Storage keys start with "wealth": Money Tracker lives on the same github.io address and shares localStorage.
 // The URL is kept in plain text (it is useless without the token). The token is only in memory while the app is
 // unlocked; at rest it is in the encrypted vault (js/lock.js). Starting, locking and unlocking: js/lockscreen.js.
@@ -58,6 +58,7 @@ function openSettings() {
   document.getElementById('settings-token').value = '';     // never put the token back into the page
   document.getElementById('settings-birth').value = portfolioMeta.birthDate || '';
   renderBackupStatus();
+  renderBioSetting();
   document.getElementById('app-version').textContent = 'Version ' + APP_VERSION;
   openModal('settings-modal');
 }

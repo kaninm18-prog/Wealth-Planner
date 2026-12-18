@@ -13,6 +13,9 @@ var pinMode = 'unlock';      // 'unlock' | 'new' | 'confirm' | 'change-old'
 var pinPurpose = '';         // for 'new'/'confirm': 'migrate' (token from before the lock) | 'setup' | 'change'
 var pinEntry = '', pinFirst = '', pinBusy = false, pinWaitTimer = null;
 var pendingToken = '';       // setup: the token typed on the setup screen, until its PIN is set
+var bioAsked = false;        // Face ID was already asked for on this lock screen (it asks once by itself)
+var bioPin = '';             // turning Face ID on: the PIN just checked, until Face ID has encrypted it
+var BIO_APP = 'Wealth Planner';   // the passkey's name in the device's Passwords
 
 window.addEventListener('DOMContentLoaded', lockStart);
 
@@ -36,8 +39,7 @@ function showSetup() {
   show('setup-screen');
 }
 
-// The app is unlocked with `key` (from the PIN). Face ID / fingerprint (later): a WebAuthn credential with the
-// PRF extension could unwrap the same key from a second entry (e.g. wealthLockBio_v1) and call this the same way.
+// The app is unlocked with `key` (from the PIN, typed or decrypted by Face ID: bioUnlock).
 function lockOpened(key, token, rates, queue) {
   lockKey = key; API_TOKEN = token; fxRates = rates || {};
   appOpen = true; pendingToken = '';
@@ -53,7 +55,7 @@ function lockOpened(key, token, rates, queue) {
 function lockApp() {
   if (!appOpen) return;
   appOpen = false; lockEpoch++;
-  lockKey = null; API_TOKEN = ''; pinPurpose = '';
+  lockKey = null; API_TOKEN = ''; pinPurpose = ''; bioAsked = false; bioPin = '';
   clearAppData();
   hide('app');
   showPin('unlock');
@@ -107,7 +109,9 @@ function pinStartSetup(tok) {
 var PIN_TEXT = {
   'unlock': ['Enter your PIN', ''],
   'change-old': ['Current PIN', 'Enter your current PIN to change it.'],
-  'confirm': ['Confirm your PIN', 'Enter the same 6 digits again.']
+  'confirm': ['Confirm your PIN', 'Enter the same 6 digits again.'],
+  'bio': ['Enter your PIN to turn on Face ID', 'Then Face ID can unlock Wealth Planner on this device. Your PIN keeps working too.'],
+  'bio2': ['Turn on Face ID', 'Tap Face ID below and look at your device.']
 };
 function pinTitle() {
   if (pinMode !== 'new') return PIN_TEXT[pinMode];
@@ -127,11 +131,20 @@ function showPin(mode) {
   document.getElementById('lock-sub').textContent = t[1];
   document.getElementById('lock-forgot').style.display = mode === 'unlock' ? '' : 'none';
   // Change PIN and setup can be cancelled; setting the PIN for an existing token can't (no skip)
-  document.getElementById('lock-cancel').style.display = pinPurpose === 'change' || pinPurpose === 'setup' ? (mode === 'unlock' ? 'none' : '') : 'none';
+  document.getElementById('lock-cancel').style.display = pinPurpose === 'change' || pinPurpose === 'setup' || pinPurpose === 'bio' ? (mode === 'unlock' ? 'none' : '') : 'none';
+  var padOn = mode !== 'bio2';                  // bio2: only the Face ID button (a tap is needed to start Face ID)
+  document.getElementById('pin-pad').style.display = padOn ? '' : 'none';
+  document.getElementById('pin-dots').style.display = padOn ? '' : 'none';
+  document.getElementById('lock-bio').style.display = mode === 'bio2' || (mode === 'unlock' && lockBioRead(localStorage)) ? '' : 'none';
   pinMsg('');
   pinDots();
   show('lock-screen');
   if (mode === 'unlock') pinCheckWait();
+  // Face ID is on: ask once by itself when the lock screen appears (if the browser wants a tap first, the button stays)
+  if (mode === 'unlock' && lockBioRead(localStorage) && !bioAsked && !pinWaitTimer) {
+    bioAsked = true;
+    setTimeout(function(){ if (pinMode === 'unlock' && !appOpen) bioUnlock(); }, 250);
+  }
 }
 function pinDots() {
   var dots = document.querySelectorAll('#pin-dots span');
@@ -143,7 +156,7 @@ function pinMsg(m, bad) {
 }
 function cancelPin() {
   var purpose = pinPurpose;
-  pinReset(); pinPurpose = '';
+  pinReset(); pinPurpose = ''; bioPin = '';
   if (purpose === 'setup') { pendingToken = ''; showSetup(); return; }
   if (appOpen) hide('lock-screen');
 }
@@ -170,12 +183,13 @@ function pinSubmit() {
     if (pin !== pinFirst) { pinFirst = ''; showPin('new'); pinMsg('The PINs didn’t match — try again.', true); return; }
     return pinSave(pin);
   }
-  // 'unlock' or 'change-old': check the PIN by opening the vault
+  // 'unlock', 'change-old' or 'bio': check the PIN by opening the vault
   pinBusy = true; pinMsg('Checking…');
   lockUnlock(localStorage, pin, Date.now()).then(function(r) {
     pinBusy = false; pinDots();
     if (r.ok) {
       if (pinMode === 'change-old') { showPin('new'); return; }
+      if (pinMode === 'bio') { bioPin = pin; showPin('bio2'); return; }   // the PIN is right
       return lockOpened(r.key, r.token, r.rates, r.queue);
     }
     if (r.wiped) return lockReset('10 wrong PINs: the app was reset on this device. Enter the URL and access token again — your data in Google Sheets is untouched.');
@@ -193,9 +207,12 @@ function pinSave(pin) {
     pinPurpose = '';
     if (purpose === 'change') {
       lockKey = made.key;
+      var bioOff = !!lockBioRead(localStorage);
+      if (bioOff) lockBioRemove(localStorage);       // Face ID's entry holds the old PIN
       lockSaveQueue(localStorage, made.key, queueMem.slice()).catch(function(){});   // the waiting entries, under the new key
       pinReset(); hide('lock-screen');
-      toast('PIN changed');
+      if (bioOff) toast('PIN changed. Face ID was turned off: turn it on again in Settings → PIN lock.', 6000);
+      else toast('PIN changed');
       return;
     }
     lockOpened(made.key, made.token, made.rates);
@@ -221,4 +238,85 @@ function pinCheckWait() {
   pinWaitTimer = setInterval(tick, 1000);
   padEl.classList.add('waiting');
   tick();
+}
+
+// ── Face ID (js/bio.js + lockBioSeal in js/lock.js) ──
+function bioButton() {
+  if (pinBusy) return;
+  if (pinMode === 'bio2') bioEnable();
+  else if (pinMode === 'unlock') bioUnlock();
+}
+// Face ID → the PIN → the same check as typing it (wrong-PIN rules and the vault are unchanged)
+function bioUnlock() {
+  var e = lockBioRead(localStorage);
+  if (!e || pinMode !== 'unlock' || appOpen || pinBusy || pinWaitTimer) return;
+  var epoch = lockEpoch;
+  pinMsg('Waiting for Face ID…');
+  bioSecret(lockUnB64(e.cred), lockUnB64(e.salt)).then(function(secret) {
+    return lockBioOpen(secret, e).then(function(pin) {
+      if (pinMode !== 'unlock' || appOpen || epoch !== lockEpoch) return;
+      pinMsg(''); pinEntry = pin; pinSubmit();
+    }, function() {
+      lockBioRemove(localStorage);
+      if (pinMode !== 'unlock' || appOpen) return;
+      document.getElementById('lock-bio').style.display = 'none';
+      pinMsg('Face ID needs to be turned on again (Settings → PIN lock). Use your PIN.', true);
+    });
+  }).catch(function(err) {
+    if (pinMode !== 'unlock' || appOpen) return;
+    pinMsg(err && err.message === 'noprf' ? "Face ID can't unlock the app on this device. Use your PIN." : 'Use your PIN, or tap Face ID to try again.');
+  });
+}
+// Settings → PIN lock → Turn on Face ID: check the PIN first (it is what Face ID will unlock)
+function startBioSetup() {
+  if (!appOpen) return;
+  bioSupported().then(function(ok) {
+    if (!ok) { toast("Face ID isn't available here: it needs an iPhone or iPad with Face ID (iOS 18.4 or newer).", 6000); return; }
+    closeModal('settings-modal');
+    pinPurpose = 'bio';
+    showPin('bio');
+  });
+}
+function bioEnable() {
+  var salt = lockRandom(32), pin = bioPin;
+  if (!pin) return;
+  pinBusy = true; pinMsg('Waiting for Face ID…');
+  bioRegister(BIO_APP, salt).then(function(r) {
+    return (r.secret ? Promise.resolve(r.secret) : bioSecret(r.cred, salt)).then(function(secret) {
+      return lockBioSeal(secret, pin, r.cred, salt);
+    });
+  }).then(function(entry) {
+    bioPin = '';
+    if (!appOpen || pinMode !== 'bio2') return;
+    lockBioWrite(localStorage, entry);
+    pinReset(); pinPurpose = ''; hide('lock-screen');
+    toast('Face ID is on: it unlocks Wealth Planner on this device');
+  }).catch(function(err) {
+    pinBusy = false;
+    if (pinMode !== 'bio2') return;
+    pinMsg(err && err.message === 'noprf'
+      ? "This device can't use Face ID for the app (it needs iOS or iPadOS 18.4 or newer). Your PIN still works."
+      : "Face ID wasn't turned on. Tap Face ID to try again, or Cancel.", true);
+  });
+}
+function stopBio() {
+  if (!confirm('Turn off Face ID for Wealth Planner on this device?\n\nYou then unlock with your PIN only. The passkey stays in your device\'s Passwords; you can delete it there.')) return;
+  lockBioRemove(localStorage);
+  renderBioSetting();
+  toast('Face ID is off');
+}
+function renderBioSetting() {
+  var st = document.getElementById('bio-status'), btn = document.getElementById('bio-btn');
+  if (!st || !btn) return;
+  if (lockBioRead(localStorage)) {
+    st.textContent = 'Face ID is on: it unlocks the app on this device. Your PIN works too.';
+    btn.textContent = 'Turn off Face ID'; btn.onclick = stopBio; btn.style.display = '';
+    return;
+  }
+  st.textContent = 'Unlock with Face ID instead of typing your PIN (iPhone or iPad with iOS 18.4 or newer).';
+  btn.textContent = '🙂 Turn on Face ID'; btn.onclick = startBioSetup; btn.style.display = '';
+  bioSupported().then(function(ok) {
+    if (ok) return;
+    st.textContent = "Face ID isn't available on this device or browser."; btn.style.display = 'none';
+  });
 }

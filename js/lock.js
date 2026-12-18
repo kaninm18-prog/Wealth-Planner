@@ -9,6 +9,7 @@
 
 var LOCK_KEY = 'wealthLock_v1';              // the vault: { v, it, salt, iv, ct, fails, failAt } (ct = the token)
 var LOCK_RATES_KEY = 'wealthFxRates_v1';     // encrypted cache: { v, iv, ct } (ct = exchange rates JSON)
+var LOCK_BIO_KEY = 'wealthLockBio_v1';       // Face ID: { v, cred, salt, iv, ct }; ct = the PIN, encrypted (see lockBioSeal)
 var LOCK_QUEUE_KEY = 'wealthQueue_v1';       // entries saved offline: { v, iv, ct, n } (ct = the queue JSON; n = how many)
 // Plain-text keys from before the lock. Removed once they are in the vault; never written again.
 var LOCK_PLAIN_TOKEN = 'wealthToken', LOCK_PLAIN_RATES = 'wealthFxRates';
@@ -85,7 +86,7 @@ function lockTriesLeft(vault) { return LOCK_MAX_FAILS - ((vault && vault.fails) 
 // Remove the vault and everything encrypted with it (and any old plain-text copies). The URL and the theme stay;
 // nothing in Google Sheets is touched.
 function lockWipe(storage) {
-  [LOCK_KEY, LOCK_RATES_KEY, LOCK_QUEUE_KEY, LOCK_PLAIN_TOKEN, LOCK_PLAIN_RATES].forEach(function(k) { storage.removeItem(k); });
+  [LOCK_KEY, LOCK_RATES_KEY, LOCK_QUEUE_KEY, LOCK_BIO_KEY, LOCK_PLAIN_TOKEN, LOCK_PLAIN_RATES].forEach(function(k) { storage.removeItem(k); });
 }
 
 // New vault for `token` under `pin`. Old plain-text rates are moved into the encrypted cache, then the plain-text
@@ -189,3 +190,37 @@ function lockLoadQueue(storage, key) {
 function lockQueuedCount(storage) {
   try { var box = JSON.parse(storage.getItem(LOCK_QUEUE_KEY) || 'null'); return (box && box.n) || 0; } catch(e) { return 0; }
 }
+
+// ── Face ID (js/bio.js) ──
+// The PIN is encrypted with a key made from a passkey's PRF secret, which the device only hands out after Face ID.
+// Unlocking with Face ID decrypts the PIN and then opens the vault exactly as typing it would (lockUnlock), so the
+// vault, its key and the wrong-PIN rules don't change. Change PIN removes this entry (it holds the old PIN).
+// PRF secret (32 bytes) → AES-GCM key, through HKDF with this entry's name as the label. Non-extractable.
+function lockBioKey(prf) {
+  return crypto.subtle.importKey('raw', prf, 'HKDF', false, ['deriveKey']).then(function(base) {
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode(LOCK_BIO_KEY) },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+// The entry to store: the PIN encrypted under the PRF secret, with the passkey id and the PRF salt to ask for it again.
+function lockBioSeal(prf, pin, cred, salt) {
+  if (!lockPinOk(pin)) return Promise.reject(new Error('PIN must be ' + LOCK_PIN_LEN + ' digits'));
+  return lockBioKey(prf).then(function(k) { return lockEncrypt(k, pin, LOCK_BIO_KEY); }).then(function(box) {
+    return { v: 1, cred: lockB64(cred), salt: lockB64(salt), iv: box.iv, ct: box.ct };
+  });
+}
+// PRF secret + entry → the PIN. Rejects if the secret is not the one the entry was made with.
+function lockBioOpen(prf, entry) {
+  return lockBioKey(prf).then(function(k) { return lockDecrypt(k, entry, LOCK_BIO_KEY); }).then(function(pin) {
+    if (!lockPinOk(pin)) throw new Error('bad entry');
+    return pin;
+  });
+}
+function lockBioRead(storage) {
+  try {
+    var e = JSON.parse(storage.getItem(LOCK_BIO_KEY) || 'null');
+    return (e && e.v === 1 && e.cred && e.salt && e.iv && e.ct) ? e : null;
+  } catch (e) { return null; }
+}
+function lockBioWrite(storage, entry) { storage.setItem(LOCK_BIO_KEY, JSON.stringify(entry)); }
+function lockBioRemove(storage) { storage.removeItem(LOCK_BIO_KEY); }

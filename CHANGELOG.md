@@ -3,6 +3,7 @@
 One line per change the user would notice. Newest first.
 
 ## 2026-12-18
+- **Face ID:** Settings → PIN lock → **Turn on Face ID**, enter your PIN, then tap **Face ID**. From then on the lock screen asks for Face ID by itself (or tap **🙂 Face ID**); your PIN keeps working. It is as safe as the PIN: Face ID unlocks your PIN, which stays encrypted on this device and is never stored readable. Needs an iPhone or iPad with iOS / iPadOS 18.4 or newer; elsewhere the app says it can't and the PIN works as before. Changing the PIN turns Face ID off (turn it on again); "Forgot PIN?" removes it with everything else.
 - Works without a connection: a buy, sale or dividend, a trade in the journal or a fund switch saved offline is kept on this device (encrypted with your PIN) and sent by itself when you're back online, in the order you saved them, never twice. The home screen shows "📴 Offline · 2 entries waiting to be sent". If the backend refuses one when it is sent (for example selling more than you hold), a message names it so you can enter it again. "Forgot PIN?" warns when entries are still waiting. Mutual-fund NAVs, prices and the home screen still need a connection to update.
 
 ## 2026-12-16

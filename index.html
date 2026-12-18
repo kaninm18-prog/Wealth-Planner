@@ -55,6 +55,7 @@
     <button type="button" class="pin-key" onclick="pinKey('1')">1</button><button type="button" class="pin-key" onclick="pinKey('2')">2</button><button type="button" class="pin-key" onclick="pinKey('3')">3</button><button type="button" class="pin-key" onclick="pinKey('4')">4</button><button type="button" class="pin-key" onclick="pinKey('5')">5</button><button type="button" class="pin-key" onclick="pinKey('6')">6</button><button type="button" class="pin-key" onclick="pinKey('7')">7</button><button type="button" class="pin-key" onclick="pinKey('8')">8</button><button type="button" class="pin-key" onclick="pinKey('9')">9</button>
     <span></span><button type="button" class="pin-key" onclick="pinKey('0')">0</button><button type="button" class="pin-key pin-del" onclick="pinKey('del')" aria-label="Delete">⌫</button>
   </div>
+  <button type="button" class="pin-bio" id="lock-bio" onclick="bioButton()" style="display:none">🙂 Face ID</button>
   <button type="button" class="lock-link" id="lock-forgot" onclick="forgotPin()">Forgot PIN?</button>
   <button type="button" class="lock-link" id="lock-cancel" onclick="cancelPin()" style="display:none">Cancel</button>
 </div>
@@ -359,6 +360,8 @@
       <div class="card-title">PIN lock</div>
       <div class="balance-mode-desc" style="margin-bottom:8px">The app asks for your PIN every time it opens, and after 5 minutes in the background.</div>
       <div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="changePin()">Change PIN</button><button class="btn btn-ghost btn-sm" onclick="lockNow()">🔒 Lock now</button></div>
+      <div class="balance-mode-desc" id="bio-status" style="margin:10px 0 8px"></div>
+      <button class="btn btn-ghost btn-sm" id="bio-btn" style="display:none"></button>
     </div>
     <div class="card" style="margin-bottom:12px">
       <div class="card-title">Import data file</div>
@@ -375,6 +378,7 @@
 <div id="toast"></div>
 
 <script src="js/lock.js"></script>
+<script src="js/bio.js"></script>
 <script src="js/core.js"></script>
 <script src="js/lockscreen.js"></script>
 <script src="js/grouping.js"></script>

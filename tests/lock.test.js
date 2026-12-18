@@ -251,3 +251,33 @@ test('lock: offline queue — unreadable with another key, cannot be swapped wit
   L.lockWipe(s);
   assert.equal(s.getItem(L.LOCK_QUEUE_KEY), null, 'reset / 10th wrong PIN removes the queue too');
 });
+
+// ── Face ID: the PIN encrypted under a passkey's PRF secret (js/bio.js gives the secret after Face ID) ──
+const prfOf = n => new Uint8Array(32).fill(n);
+test('lock: Face ID — the PRF secret opens the stored PIN; another secret or an edited entry does not', async () => {
+  const L = load();
+  const cred = new Uint8Array([1, 2, 3, 4]), salt = prfOf(9);
+  const entry = await L.lockBioSeal(prfOf(7), PIN, cred, salt);
+  assert.equal(entry.cred, L.lockB64(cred)); assert.equal(entry.salt, L.lockB64(salt));
+  assert.equal(await L.lockBioOpen(prfOf(7), entry), PIN);
+  await assert.rejects(L.lockBioOpen(prfOf(8), entry));
+  await assert.rejects(L.lockBioOpen(prfOf(7), Object.assign({}, entry, { ct: entry.ct.slice(0, -4) + 'AAAA' })));
+  await assert.rejects(L.lockBioSeal(prfOf(7), '12345', cred, salt), 'only a valid 6-digit PIN is stored');
+});
+
+test('lock: Face ID — the entry never shows the PIN, is bound to its place, and is wiped with the vault', async () => {
+  const L = load(), s = fakeStorage();
+  const made = await L.lockCreate(s, PIN, TOKEN);
+  const entry = await L.lockBioSeal(prfOf(7), PIN, new Uint8Array([5]), prfOf(1));
+  L.lockBioWrite(s, entry);
+  assert.ok(L.lockBioRead(s));
+  assert.ok(!s.dump().includes(PIN) && !s.dump().includes(Buffer.from(PIN).toString('base64')), 'no PIN at rest');
+  // the queue box can't be passed off as the Face ID entry (each box is labelled with its own key name)
+  await L.lockSaveQueue(s, made.key, [{ action: 'addTrade', id: 'K1' }]);
+  const q = JSON.parse(s.getItem(L.LOCK_QUEUE_KEY));
+  await assert.rejects(L.lockBioOpen(prfOf(7), Object.assign({}, entry, { iv: q.iv, ct: q.ct })));
+  L.lockWipe(s);
+  assert.equal(L.lockBioRead(s), null);
+  L.lockBioWrite(s, { v: 1, cred: 'x' });
+  assert.equal(L.lockBioRead(s), null, 'an incomplete entry is ignored');
+});

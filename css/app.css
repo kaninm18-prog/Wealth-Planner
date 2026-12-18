@@ -640,5 +640,7 @@ main { flex:1; padding:12px 16px calc(var(--nav-h) + 12px); max-width:500px; mar
 .pin-key:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .pin-del { background:transparent; font-size:1.35rem; }
 .pin-pad.waiting .pin-key { opacity:.35; pointer-events:none; }
+.pin-bio { margin-top:14px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.45); color:#fff; border-radius:999px; padding:10px 22px; font-size:0.95rem; font-weight:700; cursor:pointer; font-family:inherit; }
+.pin-bio:disabled { opacity:.5; }
 .lock-link { background:none; border:none; color:#fff; opacity:.8; font-size:0.85rem; margin-top:18px; padding:8px 12px; cursor:pointer; text-decoration:underline; font-family:inherit; }
 @media (max-height: 600px) { .pin-key { width:60px; height:60px; font-size:1.35rem; } .pin-pad { grid-template-columns:repeat(3, 60px); gap:10px 20px; } .lock-icon { display:none; } }
