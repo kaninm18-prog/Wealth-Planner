@@ -1,4 +1,4 @@
-# Lint + tests on every push and pull request (front end and back end).
+# Lint + tests, and the browser checks, on every push and pull request (front end and back end).
 # Deploying the backend is handled separately by deploy-backend.yml.
 name: Checks
 
@@ -20,3 +20,21 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npm test
+
+  browser:
+    # The browser checks (tests/browser/): the real app in Chromium, answered by a fake backend through
+    # page.route, so nothing reaches Google. Playwright isn't a project dependency: it is installed only here,
+    # pinned to the version the checks are written against.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Chromium
+        run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Browser checks
+        run: npm run check:browser

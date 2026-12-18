@@ -41,7 +41,7 @@ Data flow: app → `api(payload)` in `js/core.js` → POST to the Apps Script UR
   Keep the front end working on older phones (no syntax newer than what's already used).
 - PIN lock: never write the token or anything read from the sheet to `localStorage` in plain text (encrypt it with `lockKey`
   like `lockSaveRates`, or keep it in memory only). Every new variable or part of the page that holds such data must be
-  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `node tests/browser/lock.check.js` and `node tests/browser/screens.check.js` (need Playwright).
+  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js` and `screens.check.js`; need Playwright). CI runs them on every push and PR.
 - Helpers in `src/01_helpers.gs` match Money Tracker's, so code can be ported unchanged.
 - New back-end action: add a `case` in `route()` + the function in the right feature file + a test.
 - New tab: add it to `SHEET` and its headers to `HEADERS` in `src/00_config.gs`; if it has an `Id` column, set `ID_COL`.
@@ -55,7 +55,7 @@ Data flow: app → `api(payload)` in `js/core.js` → POST to the Apps Script UR
 - Back end: push to `main` → `.github/workflows/deploy-backend.yml` runs lint + tests, backs up the live Apps Script code
   (artifact, 90 days), uploads `src/*.gs` with clasp and updates the **existing** deployment (URL never changes).
   It reads `SCRIPT_ID` (repo variable), `DEPLOYMENT_ID` and `CLASPRC_JSON` (repo secrets).
-- `.github/workflows/checks.yml` runs lint + tests on every push and pull request.
+- `.github/workflows/checks.yml` runs lint + tests, and the browser checks (with Playwright 1.63.0), on every push and pull request.
 - **Never edit code in the Apps Script editor** — the next deploy overwrites it. The repo is the only source.
 
 ## Rules for agents
