@@ -9,7 +9,7 @@ is Money Tracker's `docs/stage-4-plan.md`. Read it before changing anything here
 | Part | Where | Notes |
 |---|---|---|
 | Front end | `index.html` + `css/app.css` + `js/*.js` | Plain browser scripts, **no build step, no modules, no frameworks**. All functions are global so `onclick="…"` works. |
-| PIN lock | `js/lock.js` (crypto + vault, no DOM) + `js/lockscreen.js` (screens, auto-lock) | The token and cached rates are encrypted at rest (`wealthLock_v1`, `wealthFxRates_v1`). Nothing is requested or shown until unlocked. |
+| PIN lock | `js/lock.js` (crypto + vault, no DOM) + `js/lockscreen.js` (screens, auto-lock) | The token, cached rates and the offline queue are encrypted at rest (`wealthLock_v1`, `wealthFxRates_v1`, `wealthQueue_v1`). Nothing is requested or shown until unlocked. |
 | Offline shell | `sw.js` | Network-first for the app's own files. Bump `CACHE` when you add/rename a cached file. Only ever delete caches named `wealth-planner-…`. |
 | Back end | `src/*.gs` (Google Apps Script) | One web app, `doPost` → `route(p)` in `src/02_api.gs` dispatches on `p.action`. Files are numbered: Apps Script loads them in name order and they share **one global scope**. |
 | Database | Google Sheet "Wealth Planner" | One tab per data type. Column layout is documented at the top of `src/00_config.gs`. |
@@ -19,6 +19,7 @@ is Money Tracker's `docs/stage-4-plan.md`. Read it before changing anything here
 cache storage. Every `localStorage` key here starts with `wealth`, and `sw.js` only touches its own caches.
 
 Data flow: app → `api(payload)` in `js/core.js` → POST to the Apps Script URL (with the access token) → `route()` → sheet.
+New buys/sales/dividends, trades and fund switches made offline are queued and sent later (`QUEUEABLE` in `js/core.js`); each carries a client id, and the backend skips an id it already has, so a resend never duplicates a row.
 
 ## Money rules (from the Stage 4 plan — don't change them without asking Arm)
 

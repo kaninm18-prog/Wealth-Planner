@@ -38,9 +38,12 @@ function showSetup() {
 
 // The app is unlocked with `key` (from the PIN). Face ID / fingerprint (later): a WebAuthn credential with the
 // PRF extension could unwrap the same key from a second entry (e.g. wealthLockBio_v1) and call this the same way.
-function lockOpened(key, token, rates) {
+function lockOpened(key, token, rates, queue) {
   lockKey = key; API_TOKEN = token; fxRates = rates || {};
   appOpen = true; pendingToken = '';
+  // entries saved offline (encrypted on the device), plus any whose send failed just as the app locked
+  var waiting = (queue || []).concat(lockedQueue); lockedQueue = [];
+  queueMem = []; if (waiting.length) setQueue(waiting.filter(function(x, i){ return !waiting.slice(0, i).some(function(y){ return y.action === x.action && y.id === x.id; }); }));
   pinReset();
   hide('lock-screen'); hide('setup-screen'); show('app');
   loadAll();
@@ -66,7 +69,9 @@ function lockReset(msg) {
   toast(msg, 9000, true);
 }
 function forgotPin() {
+  var waiting = lockQueuedCount(localStorage);
   if (!confirm('Reset Wealth Planner on this device?\n\nThe PIN and the saved access token are removed from this device. ' +
+    (waiting ? waiting + (waiting === 1 ? ' entry' : ' entries') + ' saved offline and not sent yet will be lost. ' : '') +
     'You then enter the Web App URL and access token again (Apps Script: run setupToken).\n\nYour data in Google Sheets is not touched.')) return;
   lockReset('Reset. Enter the URL and access token again — your data in Google Sheets is untouched.');
 }
@@ -171,7 +176,7 @@ function pinSubmit() {
     pinBusy = false; pinDots();
     if (r.ok) {
       if (pinMode === 'change-old') { showPin('new'); return; }
-      return lockOpened(r.key, r.token, r.rates);
+      return lockOpened(r.key, r.token, r.rates, r.queue);
     }
     if (r.wiped) return lockReset('10 wrong PINs: the app was reset on this device. Enter the URL and access token again — your data in Google Sheets is untouched.');
     if (r.none) { pinReset(); return showSetup(); }
@@ -188,6 +193,7 @@ function pinSave(pin) {
     pinPurpose = '';
     if (purpose === 'change') {
       lockKey = made.key;
+      lockSaveQueue(localStorage, made.key, queueMem.slice()).catch(function(){});   // the waiting entries, under the new key
       pinReset(); hide('lock-screen');
       toast('PIN changed');
       return;

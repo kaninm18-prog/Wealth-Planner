@@ -9,6 +9,7 @@
 
 var LOCK_KEY = 'wealthLock_v1';              // the vault: { v, it, salt, iv, ct, fails, failAt } (ct = the token)
 var LOCK_RATES_KEY = 'wealthFxRates_v1';     // encrypted cache: { v, iv, ct } (ct = exchange rates JSON)
+var LOCK_QUEUE_KEY = 'wealthQueue_v1';       // entries saved offline: { v, iv, ct, n } (ct = the queue JSON; n = how many)
 // Plain-text keys from before the lock. Removed once they are in the vault; never written again.
 var LOCK_PLAIN_TOKEN = 'wealthToken', LOCK_PLAIN_RATES = 'wealthFxRates';
 // 300k rounds: ~55 ms on a laptop, well under a second on an older phone (measured: see the pull request).
@@ -84,7 +85,7 @@ function lockTriesLeft(vault) { return LOCK_MAX_FAILS - ((vault && vault.fails) 
 // Remove the vault and everything encrypted with it (and any old plain-text copies). The URL and the theme stay;
 // nothing in Google Sheets is touched.
 function lockWipe(storage) {
-  [LOCK_KEY, LOCK_RATES_KEY, LOCK_PLAIN_TOKEN, LOCK_PLAIN_RATES].forEach(function(k) { storage.removeItem(k); });
+  [LOCK_KEY, LOCK_RATES_KEY, LOCK_QUEUE_KEY, LOCK_PLAIN_TOKEN, LOCK_PLAIN_RATES].forEach(function(k) { storage.removeItem(k); });
 }
 
 // New vault for `token` under `pin`. Old plain-text rates are moved into the encrypted cache, then the plain-text
@@ -131,7 +132,9 @@ function lockUnlock(storage, pin, now) {
   }).then(function(token) {
     var v = lockRead(storage) || vault;
     if (v.fails) { v.fails = 0; v.failAt = 0; lockWrite(storage, v); }
-    return lockLoadRates(storage, key).then(function(rates) { return { ok: true, key: key, token: token, rates: rates }; });
+    return Promise.all([lockLoadRates(storage, key), lockLoadQueue(storage, key)]).then(function(r) {
+      return { ok: true, key: key, token: token, rates: r[0], queue: r[1] };
+    });
   }, function() {
     // Re-read so two tabs trying at once both count.
     var v = lockRead(storage) || vault;
@@ -165,4 +168,24 @@ function lockLoadRates(storage, key) {
   try { box = JSON.parse(storage.getItem(LOCK_RATES_KEY) || 'null'); } catch(e) { box = null; }
   if (!box || !box.iv || !box.ct) return Promise.resolve({});
   return lockDecrypt(key, box, LOCK_RATES_KEY).then(function(t) { return JSON.parse(t) || {}; }, function() { return {}; });
+}
+
+// ── encrypted offline queue: entries saved without a connection, sent when it is back (core.js flushQueue) ──
+function lockSaveQueue(storage, key, queue) {
+  queue = queue || [];
+  if (!queue.length) { storage.removeItem(LOCK_QUEUE_KEY); return Promise.resolve(); }
+  return lockEncrypt(key, JSON.stringify(queue), LOCK_QUEUE_KEY).then(function(box) {
+    storage.setItem(LOCK_QUEUE_KEY, JSON.stringify({ v: 1, iv: box.iv, ct: box.ct, n: queue.length }));
+  });
+}
+// Resolves the queue, or [] if there is none. One that can't be read is left in place (never silently dropped).
+function lockLoadQueue(storage, key) {
+  var box;
+  try { box = JSON.parse(storage.getItem(LOCK_QUEUE_KEY) || 'null'); } catch(e) { box = null; }
+  if (!box || !box.iv || !box.ct) return Promise.resolve([]);
+  return lockDecrypt(key, box, LOCK_QUEUE_KEY).then(function(t) { return JSON.parse(t) || []; }, function() { return []; });
+}
+// How many entries wait to be sent (readable while locked: the lock screen warns before a reset wipes them).
+function lockQueuedCount(storage) {
+  try { var box = JSON.parse(storage.getItem(LOCK_QUEUE_KEY) || 'null'); return (box && box.n) || 0; } catch(e) { return 0; }
 }

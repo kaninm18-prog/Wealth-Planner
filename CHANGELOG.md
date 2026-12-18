@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-18
+- Works without a connection: a buy, sale or dividend, a trade in the journal or a fund switch saved offline is kept on this device (encrypted with your PIN) and sent by itself when you're back online, in the order you saved them, never twice. The home screen shows "📴 Offline · 2 entries waiting to be sent". If the backend refuses one when it is sent (for example selling more than you hold), a message names it so you can enter it again. "Forgot PIN?" warns when entries are still waiting. Mutual-fund NAVs, prices and the home screen still need a connection to update.
+
 ## 2026-12-16
 - Backups, like Money Tracker's: every Sunday a copy of the Wealth Planner sheet is saved to "Wealth Planner Backups" in your Google Drive (the newest 12 are kept), and Settings → Backup shows the last one and has **☁️ Back up now**. Turn the weekly copy on by running `setupAutomation()` once in the Wealth Planner's Apps Script (it asks for Drive permission). Needs the backend redeployed (it deploys from `main` automatically).
 

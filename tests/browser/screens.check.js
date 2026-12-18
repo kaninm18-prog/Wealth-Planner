@@ -95,6 +95,7 @@ const bootstrap = {
       const ans = body.token !== TOKEN ? { ok: false, auth: true, error: 'unauthorized' }
         : body.action === 'bootstrap' ? bootstrap : body.action === 'setBirthDate' ? { ok: true, birthDate: body.birthDate }
         : body.action === 'backupNow' ? { ok: true, name: 'Wealth Planner - backup 2026-12-16', last: '2026-12-16' }
+        : body.action === 'addHoldingTxn' && body.type === 'sell' && body.quantity > 1000 ? { ok: false, error: 'You only hold 100 shares' }
         : { ok: true, updated: [], failed: [], rates: {} };
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ans) });
     });
@@ -362,6 +363,34 @@ const bootstrap = {
       await page.waitForTimeout(450);
       await shot(page, 'backup-' + theme);
       await page.evaluate(() => closeModal('settings-modal'));
+    });
+    if (theme === 'light') await check('offline: a buy and a sale are kept encrypted on the device, sent once after unlocking online; a refused one is named', async () => {
+      await page.evaluate(() => document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')));
+      await ctx.setOffline(true);
+      const save = async (type, qty) => {
+        await page.evaluate(t => openTrade(t, 'H1'), type);
+        await page.fill('#tr-qty', String(qty)); await page.fill('#tr-price', '36');
+        await page.click('#tr-save');
+        await page.waitForFunction(() => !document.querySelector('#trade-modal.open'));
+      };
+      await save('buy', 10);
+      assert.match(await page.textContent('#toast'), /Saved on this device — will be sent when you are online/);
+      await save('sell', 5000);
+      assert.match(await page.textContent('#sync-note'), /📴 Offline · 2 entries waiting to be sent/);
+      const stored = await page.evaluate(() => localStorage.getItem('wealthQueue_v1'));
+      assert.ok(stored && JSON.parse(stored).n === 2, 'kept on the device');
+      assert.ok(!/PTT|H1|addHoldingTxn/.test(stored), 'encrypted: nothing readable at rest');
+      const ids = await page.evaluate(() => queueMem.map(x => x.id));
+      await page.evaluate(() => lockNow());
+      assert.equal(await page.evaluate(() => queueMem.length), 0, 'forgotten in memory on lock');
+      await ctx.setOffline(false);
+      const n = page.calls.length;
+      for (const k of PIN) await page.keyboard.press(k);
+      await page.waitForFunction(() => /Not saved: sell of PTT \(\d{4}-\d\d-\d\d\): You only hold 100 shares\. Please enter it again\./.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+      const sent = page.calls.slice(n).filter(c => c.action === 'addHoldingTxn');
+      assert.deepEqual(sent.map(c => c.id), ids, 'each sent once, oldest first, with the id it was saved with');
+      assert.equal(await page.evaluate(() => localStorage.getItem('wealthQueue_v1')), null, 'nothing left waiting');
+      assert.equal(await page.isVisible('#sync-note'), false);
     });
     await check(theme + ': lock forgets the folded groups; the Type | Broker choice stays', async () => {
       await page.evaluate(() => openTrade('sell', 'H2'));

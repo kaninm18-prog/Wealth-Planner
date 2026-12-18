@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════
 // Shown in Settings so you can tell whether the phone has the latest update.
 // Bump with every release: the date of the newest CHANGELOG.md heading (add .2, .3 for more the same day).
-var APP_VERSION = '2026.12.16';
+var APP_VERSION = '2026.12.18';
 // Storage keys start with "wealth": Money Tracker lives on the same github.io address and shares localStorage.
 // The URL is kept in plain text (it is useless without the token). The token is only in memory while the app is
 // unlocked; at rest it is in the encrypted vault (js/lock.js). Starting, locking and unlocking: js/lockscreen.js.
@@ -68,7 +68,7 @@ function openSettings() {
 // Requests only go out while unlocked. An answer that arrives after the app was locked (lockEpoch changed) is
 // dropped: the promise never settles, so nothing is rendered and no toast shows on the lock screen.
 function lockedPromise() { return new Promise(function(){}); }
-function rawApi(payload, retries) {
+function rawApi(payload, retries, keep) {
   if (retries === undefined) retries = 2;
   if (!appOpen) return lockedPromise();
   var epoch = lockEpoch;
@@ -77,25 +77,98 @@ function rawApi(payload, retries) {
     headers: { 'Content-Type': 'text/plain' },
     body: JSON.stringify(Object.assign({}, payload, { token: API_TOKEN }))
   }).then(function(r){ return r.json(); }).catch(function(err) {
-    if (epoch !== lockEpoch) return lockedPromise();
-    if (retries <= 0) throw err;
+    if (epoch !== lockEpoch && !keep) return lockedPromise();
+    if (retries <= 0 || epoch !== lockEpoch) throw err;
     return new Promise(function(res){ setTimeout(res, 800 * (3 - retries)); })
-      .then(function(){ return epoch !== lockEpoch ? lockedPromise() : rawApi(payload, retries - 1); });
+      .then(function(){ return epoch !== lockEpoch ? (keep ? Promise.reject(err) : lockedPromise()) : rawApi(payload, retries - 1); });
   }).then(function(res) {
     return epoch !== lockEpoch ? lockedPromise() : res;
   }, function(err) {
+    if (keep) { var r = enqueue(payload); return epoch !== lockEpoch ? lockedPromise() : r; }   // offline: send later
     if (epoch !== lockEpoch) return lockedPromise();
     throw err;
   });
 }
 
 function api(payload, retries) {
-  return rawApi(payload, retries).then(function(res) {
+  // A new entry that can't be sent (no connection) is kept on this device and sent later (flushQueue).
+  var queueable = QUEUEABLE[payload.action] && payload.id;
+  if (queueable && appOpen && navigator.onLine === false) return Promise.resolve(enqueue(payload));
+  return rawApi(payload, retries, queueable).then(function(res) {
     if (res && res.auth) toast(res.error === 'unauthorized' ? 'Access token is wrong or missing — check Settings' : res.error);
     else if (res && res.ok === false && /Unknown action/.test(res.error || '')) toast('The backend is older than the app — deploy the latest version');
     return res;
   });
 }
+
+// ════════════════════════════════════════════
+//  OFFLINE QUEUE — a buy, sale, dividend, trade or fund switch saved without a connection is kept on this
+//  device (encrypted with the PIN's key: js/lock.js lockSaveQueue) and sent, in order, when the connection is
+//  back. Each carries its own id, and the backend skips an id it already has, so a resend never makes a second row.
+// ════════════════════════════════════════════
+var QUEUEABLE = { addHoldingTxn: 1, addTrade: 1, addSwitch: 1 };
+var OFFLINE_SAVED = 'Saved on this device — will be sent when you are online';
+var queueMem = [];                  // while unlocked (cleared on lock; it stays encrypted on the device)
+var lockedQueue = [];               // entries whose send failed just as the app locked: added at the next unlock
+var queueWrites = Promise.resolve(), flushing = null;
+function setQueue(q) {
+  queueMem = q;
+  var key = lockKey;
+  if (key) queueWrites = queueWrites.then(function(){ return lockSaveQueue(localStorage, key, q.slice()); }).catch(function(){});
+  updateSyncNote();
+}
+function enqueue(payload) {
+  var item = JSON.parse(JSON.stringify(payload));
+  item._label = queuedLabel(item);  // named now: after an unlock the holdings aren't loaded yet when it is sent
+  if (!appOpen) { lockedQueue.push(item); return { ok: true, queued: true, id: item.id }; }
+  if (!queueMem.some(function(x){ return x.action === item.action && x.id === item.id; })) setQueue(queueMem.concat([item]));
+  return { ok: true, queued: true, id: item.id, holdingId: item.holdingId || '' };
+}
+// What an entry is, for messages
+function queuedLabel(item) {
+  if (item.action === 'addTrade') return 'trade ' + (item.symbol || '');
+  if (item.action === 'addSwitch') return 'fund switch';
+  var h = item.holdingId ? holdingById(item.holdingId) : null, name = h ? h.name : ((item.holding || {}).name || 'holding');
+  return item.type + ' of ' + name + (item.date ? ' (' + item.date + ')' : '');
+}
+// Send what is waiting, oldest first. Stops at the first entry that can't be sent yet (still offline, server busy,
+// token wrong): it and the rest wait for the next try. One the server refuses (e.g. selling more than you hold)
+// is taken out and named in a message, so it can be entered again.
+function flushQueue() {
+  if (flushing) return flushing;
+  if (!queueMem.length || !appOpen) return Promise.resolve(0);
+  var epoch = lockEpoch, sent = 0, refused = [];
+  flushing = queueMem.slice().reduce(function(chain, item) {
+    return chain.then(function(stop) {
+      if (stop || epoch !== lockEpoch) return true;
+      var send = Object.assign({}, item); delete send._label;
+      return rawApi(send, 1).then(function(res) {
+        if (epoch !== lockEpoch) return true;
+        var drop = function(){ setQueue(queueMem.filter(function(x){ return !(x.action === item.action && x.id === item.id); })); };
+        if (res && res.ok) { sent++; drop(); return false; }
+        if (!res || res.auth || /busy/i.test(res.error || '') || /Unknown action/.test(res.error || '')) return true;
+        refused.push((item._label || queuedLabel(item)) + ': ' + (res.stale ? 'it was changed on another device' : res.error)); drop(); return false;
+      }, function() { return true; });
+    });
+  }, Promise.resolve(false)).then(function() {
+    flushing = null;
+    if (epoch !== lockEpoch) return 0;
+    if (sent) toast(sent + (sent === 1 ? ' entry' : ' entries') + ' saved offline ' + (sent === 1 ? 'was' : 'were') + ' sent');
+    if (refused.length) setTimeout(function(){ toast('Not saved: ' + refused.join(' · ') + '. Please enter ' + (refused.length === 1 ? 'it' : 'them') + ' again.', 12000); }, sent ? 2700 : 0);
+    return sent;
+  });
+  return flushing;
+}
+function updateSyncNote() {
+  var el = document.getElementById('sync-note');
+  if (!el) return;
+  var n = queueMem.length, off = navigator.onLine === false;
+  if (!appOpen || (!n && !off)) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.style.display = '';
+  el.textContent = (off ? '📴 Offline' : '⏳ Sending') + (n ? ' · ' + n + (n === 1 ? ' entry' : ' entries') + ' waiting to be sent' : '');
+}
+window.addEventListener('online', function(){ updateSyncNote(); if (appOpen) loadAll(); });
+window.addEventListener('offline', updateSyncNote);
 
 // One round-trip on open: holdings, prices, portfolio settings, trades and brokers (once the backend sends them).
 var holdings = [], holdingTotals = emptyTotals();
@@ -105,7 +178,7 @@ var fxRates = {};                   // last exchange rates (js/holdings.js); kep
 function emptyTotals() { return { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 }; }
 function loadAll() {
   var st = document.getElementById('home-status');
-  return api({ action: 'bootstrap' }).then(function(d) {
+  return flushQueue().then(function(){ return api({ action: 'bootstrap' }); }).then(function(d) {
     if (!d || !d.ok) { st.textContent = 'Not connected: ' + ((d && d.error) || 'no answer'); st.style.display = ''; return; }
     st.style.display = 'none';
     if (d.prices) priceInfo = d.prices;
@@ -118,13 +191,15 @@ function loadAll() {
     loaded = true;
     renderAll();
   }).catch(function() {
-    st.textContent = 'Connection error — reload to retry'; st.style.display = '';
+    st.textContent = 'Connection error — reload to retry' + (queueMem.length ? ' · ' + queueMem.length + ' waiting to be sent' : ''); st.style.display = '';
+    updateSyncNote();
   });
 }
 // On lock: forget everything loaded from the sheet and empty what was rendered from it.
 // Anything new that holds your data (a variable or a part of the page) must be reset here too.
 function clearAppData() {
   holdings = []; holdingTotals = emptyTotals(); priceInfo = null; backupInfo = null; loaded = false; fxRates = {};
+  queueMem = []; flushing = null; queueWrites = Promise.resolve(); updateSyncNote();
   brokerData = null; editBrokerName = null; openHoldingId = null; holdCollapsed = {};
   trades = null; tradesLoading = false; journalOn = true; tjPending = null; packPending = null;
   portfolioMeta = { targets: {}, benchmarkSymbol: 'INDEXBKK:SET', benchmark: null, birthDate: '', tradeCount: 0 };
