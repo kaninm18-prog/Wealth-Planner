@@ -252,14 +252,20 @@ function dailyRefresh() {
   } finally { lock.releaseLock(); }
 }
 
-// One-time setup from the Apps Script editor: daily prices (~7am)
+// One-time setup from the Apps Script editor: daily prices (~7am) + weekly backup (Sun ~3am, src/19_backup.gs).
+// Safe to run again: it replaces its own triggers.
 function setupAutomation() {
   ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === "dailyRefresh") ScriptApp.deleteTrigger(t);
+    var f = t.getHandlerFunction();
+    if (f === "dailyRefresh" || f === "backupNow") ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger("dailyRefresh").timeBased().everyDays(1).atHour(7).create();
-  PropertiesService.getScriptProperties().setProperty("PRICES_DAILY", "7am");
+  ScriptApp.newTrigger("backupNow").timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create();
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty("PRICES_DAILY", "7am");
+  props.setProperty("BACKUP_WEEKLY", "sunday");
   var r = refreshPrices();
-  Logger.log("Automation is on: daily prices (7am).");
+  Logger.log("Automation is on: daily prices (7am) + weekly backup (Sundays).");
+  if (!props.getProperty("LAST_BACKUP")) Logger.log("First backup: " + backupNow());
   Logger.log("Prices updated: " + (r.updated.join(", ") || "none") + (r.failed.length ? " | not found: " + r.failed.join(", ") : ""));
 }

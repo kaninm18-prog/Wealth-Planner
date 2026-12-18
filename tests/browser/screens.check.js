@@ -63,6 +63,7 @@ const bootstrap = {
   ok: true, prices: { last: '2026-11-20T07:00:00Z', daily: true },
   holdings: { ok: true, holdings, totals: { value: total, cost: 0, unrealized: 0, realized: 100, dividends: 0, investments: total - 450000, assets: 450000 } },
   portfolio: { ok: true, targets: {}, benchmarkSymbol: 'INDEXBKK:SET', benchmark: null, tradeCount: 0 },
+  backup: { last: '2026-12-14', weekly: true },
   trades: [],
   brokers: { ok: true, flows: { status: 'ok', setUp: true },
     other: { name: 'Other assets', value: 492000, positions: [{ id: 'H3', quantity: 1 }, { id: 'H4', quantity: 1 }] },
@@ -93,6 +94,7 @@ const bootstrap = {
       page.calls.push(body);
       const ans = body.token !== TOKEN ? { ok: false, auth: true, error: 'unauthorized' }
         : body.action === 'bootstrap' ? bootstrap : body.action === 'setBirthDate' ? { ok: true, birthDate: body.birthDate }
+        : body.action === 'backupNow' ? { ok: true, name: 'Wealth Planner - backup 2026-12-16', last: '2026-12-16' }
         : { ok: true, updated: [], failed: [], rates: {} };
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ans) });
     });
@@ -346,12 +348,28 @@ const bootstrap = {
       if (SHOTS) { await page.waitForTimeout(500); await page.locator('#broker-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-broker-usd.png') }); }
       await page.evaluate(() => { closeModal('broker-modal'); holdings.pop(); brokerData.brokers.pop(); });
     });
+    await check(theme + ': Settings → Backup: last backup and the weekly copy; Back up now updates it', async () => {
+      await page.evaluate(() => { document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')); openSettings(); });
+      assert.match(await page.textContent('#backup-status'), /Last backup: 14 Dec 2026\. A copy of the sheet is saved to "Wealth Planner Backups" in your Google Drive every Sunday/);
+      const n = page.calls.length;
+      await page.click('#backup-btn');
+      await page.waitForFunction(() => /Last backup: 16 Dec 2026/.test(document.getElementById('backup-status').textContent));
+      assert.ok(page.calls.slice(n).some(c => c.action === 'backupNow'));
+      assert.match(await page.textContent('#toast'), /Backup saved to Google Drive/);
+      assert.equal(await page.textContent('#backup-btn'), '☁️ Back up now');
+      await page.locator('#backup-btn').scrollIntoViewIfNeeded();
+      await fits(page);
+      await page.waitForTimeout(450);
+      await shot(page, 'backup-' + theme);
+      await page.evaluate(() => closeModal('settings-modal'));
+    });
     await check(theme + ': lock forgets the folded groups; the Type | Broker choice stays', async () => {
       await page.evaluate(() => openTrade('sell', 'H2'));
       await page.fill('#tr-qty', '900');
       await page.evaluate(() => lockNow());
       assert.deepEqual(await page.evaluate(() => holdCollapsed), {});
       assert.equal(await page.locator('#tr-lock-warn').textContent(), '', 'the sell warning is emptied');
+      assert.equal(await page.evaluate(() => backupInfo + '|' + document.getElementById('backup-status').textContent), 'null|', 'the backup status is forgotten');
       assert.equal(await page.evaluate(() => portfolioMeta.birthDate + '|' + document.getElementById('settings-birth').value), '|', 'the birth date is forgotten');
       assert.equal(await page.locator('#sw-preview').textContent(), '', 'the switch preview is emptied');
       assert.equal(await page.locator('#sw-from option').count(), 0);

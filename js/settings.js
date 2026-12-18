@@ -4,6 +4,27 @@
 // An entry's "account" becomes the broker name here.
 // Loaded as a plain <script>: functions are global so onclick="..." handlers work.
 
+// ── Backup (src/19_backup.gs): status and "Back up now" ──
+function renderBackupStatus() {
+  var el = document.getElementById('backup-status');
+  if (!el) return;
+  if (!backupInfo) { el.textContent = 'Backups need the latest backend (it deploys from main automatically).'; return; }
+  el.textContent = (backupInfo.last ? 'Last backup: ' + fmtDateY(backupInfo.last) + '. ' : 'No backup yet. ') +
+    (backupInfo.weekly ? 'A copy of the sheet is saved to "Wealth Planner Backups" in your Google Drive every Sunday (newest 12 kept).'
+                       : 'Weekly backup is off: in Apps Script, run setupAutomation() once to turn it on.');
+}
+function backupNow() {
+  var btn = document.getElementById('backup-btn'), label = '☁️ Back up now';
+  btn.textContent = 'Backing up…'; btn.disabled = true;
+  api({ action: 'backupNow' }).then(function(res) {
+    btn.textContent = label; btn.disabled = false;
+    if (res.ok) { backupInfo = Object.assign({}, backupInfo || {}, { last: res.last }); renderBackupStatus(); toast('Backup saved to Google Drive'); }
+    else if (/Unknown action/.test(res.error || '')) toast('Backups need the latest backend: it deploys from main automatically');
+    else if (/permission|authori[sz]/i.test(res.error || '')) toast('Run setupAutomation() in Apps Script once to allow Drive access', 6000);
+    else toast('Error: ' + (res.error || '?'));
+  }).catch(function(){ btn.textContent = label; btn.disabled = false; toast('Backing up needs a connection'); });
+}
+
 var packPending = null;
 function onPackFile(input) {
   var f = input.files && input.files[0]; input.value = '';

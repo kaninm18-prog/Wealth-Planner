@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-16
+- Backups, like Money Tracker's: every Sunday a copy of the Wealth Planner sheet is saved to "Wealth Planner Backups" in your Google Drive (the newest 12 are kept), and Settings → Backup shows the last one and has **☁️ Back up now**. Turn the weekly copy on by running `setupAutomation()` once in the Wealth Planner's Apps Script (it asks for Drive permission). Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-12-09
 - Profit in USD for what you trade in USD (MTS Gold): a broker's detail now shows **money put in** (opening cash + deposits − withdrawals), its **profit** and return %, and where the profit came from (closed trades, holdings sold, holdings still held, dividends, fees). A holding bought and sold in USD also shows its value, unrealised and realised P/L and fees **in USD**, under the baht figures. Exchange-rate gains are only in the baht figures. Needs the backend redeployed (it deploys from `main` automatically).
 
