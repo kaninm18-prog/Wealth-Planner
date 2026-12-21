@@ -383,7 +383,10 @@ const bootstrap = {
       assert.match(await page.textContent('#sync-note'), /📴 Offline · 2 entries waiting to be sent/);
       const stored = await page.evaluate(() => localStorage.getItem('wealthQueue_v1'));
       assert.ok(stored && JSON.parse(stored).n === 2, 'kept on the device');
-      assert.ok(!/PTT|H1|addHoldingTxn/.test(stored), 'encrypted: nothing readable at rest');
+      // Only the encrypted box is stored. (Short strings such as PTT or H1 can turn up in random base64 by chance,
+      // about 1 run in 10, so look for things that can't: the action name and quoted values.)
+      assert.deepEqual(Object.keys(JSON.parse(stored)).sort(), ['ct', 'iv', 'n', 'v'], 'only the encrypted box');
+      assert.ok(!/addHoldingTxn|"PTT"|"H1"|holdingId/.test(stored), 'encrypted: nothing readable at rest');
       const ids = await page.evaluate(() => queueMem.map(x => x.id));
       await page.evaluate(() => lockNow());
       assert.equal(await page.evaluate(() => queueMem.length), 0, 'forgotten in memory on lock');
