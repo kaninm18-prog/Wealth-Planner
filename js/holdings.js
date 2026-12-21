@@ -7,6 +7,7 @@
 var HOLD_KINDS = [
   ['gold','🥇','Gold','investment','baht-weight'], ['stock','📈','Stock','investment','shares'], ['etf','📊','ETF','investment','units'],
   ['fund','🏦','Mutual fund','investment','units'], ['crypto','🪙','Crypto','investment','coins'], ['bond','📜','Bond','investment','units'],
+  ['deposit','💰','Fixed deposit','investment','฿'],
   ['property','🏠','Property','asset',''], ['vehicle','🚗','Vehicle','asset',''], ['electronics','💻','Electronics','asset',''], ['other','📦','Other asset','asset','']
 ];
 var TRADE_CURS = ['THB','USD','EUR','GBP','JPY','SGD','HKD','CNY','AUD'];
@@ -112,9 +113,14 @@ function toggleHoldGroup(i) {
   el.querySelector('.hold-group-head').setAttribute('aria-expanded', shut ? 'false' : 'true');
 }
 // One holding's card. `it` is its part in the group (js/grouping.js): by broker, only what that broker holds.
+// A fixed deposit's line: rate, maturity, bank
+function depositSub(h) {
+  return (h.interestRate ? h.interestRate + '% a year' : 'no rate set') +
+    (h.maturityDate ? (h.matured ? ' · matured ' : ' · matures ') + fmtDateY(h.maturityDate) : '') + (h.bank ? ' · ' + recEsc(h.bank) : '');
+}
 function holdCardHtml(it) {
   var h = it.h, k = kindInfo(h.kind), inv = h.group === 'investment';
-  var sub = inv
+  var sub = h.kind === 'deposit' ? depositSub(h) : inv
     ? fmtQty(it.qty) + (h.unit ? ' ' + recEsc(h.unit) : '') + (it.split ? ' of ' + fmtQty(h.quantity) : '') +
       (h.avgCost ? ' · avg ' + fmtMoney(h.avgCost) : '') + (!isPlaceholderPrice(h) && unitPriceHtml(h) ? ' · ' + unitPriceHtml(h) : '')
     : k[2] + (h.priceDate ? ' · valued ' + fmtDate(h.priceDate) : '');
@@ -122,7 +128,7 @@ function holdCardHtml(it) {
     '<div class="hold-icon">' + k[1] + '</div>' +
     '<div style="min-width:0"><div class="hold-name">' + recEsc(h.name) + (h.symbol ? ' <span class="hold-sub">' + recEsc(h.symbol) + '</span>' : '') + '</div>' +
     '<div class="hold-sub">' + sub + (isPlaceholderPrice(h) ? ' · <span class="price-ph">purchase price</span>'
-      : h.autoPrice ? ' · <span class="live-badge">live</span>' : (!h.priced && inv ? ' · no price yet' : '')) + '</div></div>' +
+      : h.autoPrice ? ' · <span class="live-badge">live</span>' : (!h.priced && inv && h.kind !== 'deposit' ? ' · no price yet' : '')) + '</div></div>' +
     '<div><div class="hold-val">' + fmtMoney(it.value) + '</div><div class="hold-pl">' + plHtml(it.value - it.cost, it.cost) + '</div></div></div>';
 }
 
@@ -211,9 +217,16 @@ function openHolding(id) {
   if (!h) { toast('Not loaded yet — refresh'); return; }
   openHoldingId = id;
   closeModal('trade-modal');
-  var k = kindInfo(h.kind), asset = h.group === 'asset';
+  var k = kindInfo(h.kind), asset = h.group === 'asset', dep = h.kind === 'deposit';
   document.getElementById('hd-title').innerHTML = k[1] + ' ' + recEsc(h.name) + (h.symbol ? ' <span class="hold-sub">' + recEsc(h.symbol) + '</span>' : '');
-  var stats = asset ? [
+  var stats = dep ? [
+      ['Deposited', fmtMoney(h.cost), h.depositStart ? 'since ' + fmtDateY(h.depositStart) : ''],
+      ['Value today', fmtMoney(h.value), plHtml(h.unrealized, 0) + ' interest so far'],
+      ['Interest rate', h.interestRate ? h.interestRate + '% a year' : '—', 'simple interest, before 15% tax'],
+      [h.matured ? 'Matured' : 'Matures', h.maturityDate ? fmtDateY(h.maturityDate) : '—', h.maturityPrice ? 'worth ' + fmtMoney(Math.round(h.quantity * h.maturityPrice * 100) / 100) : ''],
+      ['Bank', h.bank ? recEsc(h.bank) : '—', ''],
+      ['Realised', plHtml(h.realized, 0), 'interest from withdrawals']
+    ] : asset ? [
       ['Current value', fmtMoney(h.value), h.priceDate ? 'as of ' + fmtDateY(h.priceDate) : 'purchase price'],
       ['Paid', fmtMoney(h.cost), ''],
       ['Gain / loss', plHtml(h.unrealized, h.cost), ''],
@@ -231,21 +244,22 @@ function openHolding(id) {
   document.getElementById('hd-body').innerHTML = '<div class="hd-grid">' + stats.map(function(x) {
       return '<div class="hd-stat"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div>' + (x[2] ? '<div class="s">' + x[2] + '</div>' : '') + '</div>';
     }).join('') + '</div>' + (asset ? '' : inCurrencyHtml(h)) + placeholderNoteHtml(h) + lockBoxHtml(h) +
-    (h.quantity > 0 ? '<div class="hd-price"><div class="form-group"><label class="form-label">' + priceLabel + '</label>' +
+    (dep && h.matured && h.quantity > 0 ? '<div class="fx-hint" style="display:block">Matured: record what the bank paid with Withdraw (the interest becomes realised profit), then add a new deposit if you renewed it.</div>' : '') +
+    (h.quantity > 0 && !dep ? '<div class="hd-price"><div class="form-group"><label class="form-label">' + priceLabel + '</label>' +
       '<input type="number" class="form-control" id="hd-price" inputmode="decimal" step="any" value="' + (asset ? (h.value || '') : (h.currentPrice || '')) + '"></div>' +
       '<button class="btn btn-primary btn-sm" style="width:auto" onclick="updateHoldingPrice()">Update</button></div>' : '') +
     (h.note ? '<div class="hold-sub" style="margin-top:8px">' + recEsc(h.note) + '</div>' : '');
-  var acts = asset ? '' : '<button class="btn btn-primary btn-sm" onclick="openTrade(\'buy\', \'' + escQ(id) + '\')">Buy more</button>';
-  if (h.quantity > 0) acts += '<button class="btn btn-ghost btn-sm" onclick="openTrade(\'sell\', \'' + escQ(id) + '\')">Sell</button>';
-  if (!asset) acts += '<button class="btn btn-ghost btn-sm" onclick="openTrade(\'dividend\', \'' + escQ(id) + '\')">Dividend</button>';
-  if (!asset && h.quantity > 0) acts += '<button class="btn btn-ghost btn-sm" onclick="openSwitch(\'' + escQ(id) + '\')">Switch</button>';
+  var acts = asset ? '' : '<button class="btn btn-primary btn-sm" onclick="openTrade(\'buy\', \'' + escQ(id) + '\')">' + (dep ? 'Add money' : 'Buy more') + '</button>';
+  if (h.quantity > 0) acts += '<button class="btn btn-ghost btn-sm" onclick="openTrade(\'sell\', \'' + escQ(id) + '\')">' + (dep ? 'Withdraw' : 'Sell') + '</button>';
+  if (!asset && !dep) acts += '<button class="btn btn-ghost btn-sm" onclick="openTrade(\'dividend\', \'' + escQ(id) + '\')">Dividend</button>';
+  if (!asset && !dep && h.quantity > 0) acts += '<button class="btn btn-ghost btn-sm" onclick="openSwitch(\'' + escQ(id) + '\')">Switch</button>';
   acts += '<button class="btn btn-ghost btn-sm" onclick="toggleHoldingEdit()">Edit</button>';
   document.getElementById('hd-actions').innerHTML = acts;
   document.getElementById('hd-edit').style.display = 'none';
   document.getElementById('hd-history').innerHTML = h.txns.length ? h.txns.map(function(t) {
-    var what = t.type === 'buy' ? 'Bought' : t.type === 'sell' ? 'Sold' : 'Dividend', peer = t.switchId ? switchPeer(t) : null;
+    var what = t.type === 'buy' ? (dep ? 'Deposited' : 'Bought') : t.type === 'sell' ? (dep ? 'Withdrew' : 'Sold') : 'Dividend', peer = t.switchId ? switchPeer(t) : null;
     if (t.switchId) what = (t.type === 'sell' ? 'Switched to ' : 'Switched from ') + recEsc(peer ? peer.name : 'another fund');
-    var detail = t.type === 'dividend' ? '' : fmtQty(t.quantity) + (h.unit ? ' ' + recEsc(h.unit) : '') + (t.price && !t.switchId ? ' @ ' + fmtMoney(t.price) : '') +
+    var detail = t.type === 'dividend' || dep ? '' : fmtQty(t.quantity) + (h.unit ? ' ' + recEsc(h.unit) : '') + (t.price && !t.switchId ? ' @ ' + fmtMoney(t.price) : '') +
       (t.switchId && t.switchValue ? ' · worth ' + fmtMoney(t.switchValue) : '') + (t.lockUntil ? ' · 🔒 until ' + fmtDateY(t.lockUntil) : '');
     if (t.switchId) return '<div class="hd-txn"><div><div class="t">' + what + ' · ' + detail + '</div>' +
       '<div class="d">' + fmtDateY(t.date) + (t.account ? ' · ' + recEsc(t.account) : '') + (t.fee ? ' · fee ' + fmtMoney(t.fee) : '') + (t.note ? ' · ' + recEsc(t.note) : '') + '</div></div>' +
@@ -266,6 +280,11 @@ function toggleHoldingEdit() {
     document.getElementById('hd-kind').innerHTML = kindOptions();
     document.getElementById('hd-name').value = h.name; document.getElementById('hd-kind').value = h.kind;
     document.getElementById('hd-symbol').value = h.symbol; document.getElementById('hd-unit').value = h.unit; document.getElementById('hd-note').value = h.note;
+    var dep = h.kind === 'deposit';
+    document.getElementById('hd-deposit').style.display = dep ? '' : 'none';
+    document.getElementById('hd-unit-group').style.display = dep ? 'none' : '';
+    document.getElementById('hd-rate').value = h.interestRate || ''; document.getElementById('hd-maturity').value = h.maturityDate || '';
+    document.getElementById('hd-bank').value = h.bank || '';
     box.style.display = '';
   } else box.style.display = 'none';
 }
@@ -283,8 +302,10 @@ function refreshHoldings() {
 function saveHoldingDetails() {
   var name = document.getElementById('hd-name').value.trim();
   if (!name) { toast('Enter a name'); return; }
-  holdingCall({ action: 'updateHolding', id: openHoldingId, name: name, kind: document.getElementById('hd-kind').value,
-    symbol: document.getElementById('hd-symbol').value, unit: document.getElementById('hd-unit').value, note: document.getElementById('hd-note').value }, 'Saved');
+  var p = { action: 'updateHolding', id: openHoldingId, name: name, kind: document.getElementById('hd-kind').value,
+    symbol: document.getElementById('hd-symbol').value, unit: document.getElementById('hd-unit').value, note: document.getElementById('hd-note').value };
+  if (p.kind === 'deposit') { p.interestRate = document.getElementById('hd-rate').value; p.maturityDate = document.getElementById('hd-maturity').value; p.bank = document.getElementById('hd-bank').value.trim(); }
+  holdingCall(p, 'Saved');
 }
 function updateHoldingPrice() {
   var h = holdingById(openHoldingId); if (!h) return;
@@ -412,7 +433,7 @@ function openTrade(type, holdingId) {
   sel.value = holdingId || '';
   document.getElementById('tr-kind').innerHTML = kindOptions();
   document.getElementById('tr-currency').innerHTML = TRADE_CURS.map(function(c){ return '<option value="' + c + '">' + c + '</option>'; }).join('');
-  ['tr-name','tr-symbol','tr-unit','tr-qty','tr-price','tr-amount','tr-fee','tr-note','tr-lock'].forEach(function(i){ document.getElementById(i).value = ''; });
+  ['tr-name','tr-symbol','tr-unit','tr-qty','tr-price','tr-amount','tr-fee','tr-note','tr-lock','tr-irate','tr-maturity','tr-bank'].forEach(function(i){ document.getElementById(i).value = ''; });
   document.getElementById('tr-amount').dataset.touched = '';
   document.getElementById('tr-kind').value = 'gold';
   document.getElementById('tr-date').value = todayStr();
@@ -480,9 +501,16 @@ function tradeFormUpdate() {
   if (asset && tradeType === 'dividend') tradeType = 'buy';
   ['buy','sell','dividend'].forEach(function(x){ document.getElementById('tr-tab-' + x).classList.toggle('active', x === tradeType); });
   document.getElementById('tr-tab-sell').style.display = isNew ? 'none' : '';
-  document.getElementById('tr-tab-dividend').style.display = (isNew || asset) ? 'none' : '';
+  document.getElementById('tr-tab-dividend').style.display = (isNew || asset || kind === 'deposit') ? 'none' : '';
   document.getElementById('tr-new').style.display = isNew ? '' : 'none';
-  document.getElementById('tr-unit-group').style.display = asset ? 'none' : '';
+  var dep = kind === 'deposit';
+  document.getElementById('tr-unit-group').style.display = asset || dep ? 'none' : '';
+  document.getElementById('tr-symbol-group').style.display = dep ? 'none' : '';
+  document.getElementById('tr-symbol-hint').style.display = dep ? 'none' : 'block';
+  document.getElementById('tr-deposit').style.display = dep && isNew ? '' : 'none';
+  document.getElementById('tr-cur-row').style.display = dep ? 'none' : 'flex';
+  document.getElementById('tr-fee-group').style.display = dep ? 'none' : '';
+  if (dep && tradeCur() !== 'THB') setTradeCurrency('THB');            // a Thai bank deposit is in baht
   if (isNew && !document.getElementById('tr-unit').value) document.getElementById('tr-unit').placeholder = kindInfo(kind)[4] || 'units';
   var div = tradeType === 'dividend';
   document.getElementById('tr-acct-label').textContent = div ? 'Broker (paid by)' : tradeType === 'buy' ? 'Broker (paid from its cash)' : 'Broker (received into its cash)';
@@ -490,16 +518,20 @@ function tradeFormUpdate() {
   var cur = tradeCur(), cs = curSym(cur);
   document.getElementById('tr-rate-group').style.display = cur === 'THB' ? 'none' : '';
   document.getElementById('tr-rate-label').textContent = '1 ' + cur + ' = ฿';
-  document.getElementById('tr-qp').style.display = (div || asset) ? 'none' : 'flex';
+  document.getElementById('tr-qp').style.display = (div || asset || dep) ? 'none' : 'flex';
   // "Locked until" is for tax funds (SSF, ThaiESG): only shown for mutual funds (the backend accepts it on any buy)
   document.getElementById('tr-lock-group').style.display = tradeType === 'buy' && kind === 'fund' ? '' : 'none';
   document.getElementById('tr-fee-label').textContent = (div ? 'Tax withheld (' : 'Fee (') + cs + ')';
   document.getElementById('tr-fee').placeholder = div ? 'e.g. 10% for Thai stocks' : '0';
-  document.getElementById('tr-amount-label').textContent = (div ? 'Dividend received' : asset ? (tradeType === 'sell' ? 'Sold for' : 'Price paid') : 'Total') + ' (' + cs + ')';
+  document.getElementById('tr-amount-label').textContent = (div ? 'Dividend received' : dep ? (tradeType === 'sell' ? 'Received from the bank' : 'Amount deposited')
+    : asset ? (tradeType === 'sell' ? 'Sold for' : 'Price paid') : 'Total') + ' (' + cs + ')';
   var unit = h ? (h.unit || 'unit') : (document.getElementById('tr-unit').value || kindInfo(kind)[4] || 'unit');
   document.getElementById('tr-price-label').textContent = 'Price per ' + unit.replace(/s$/, '') + ' (' + cs + ')';
   document.getElementById('tr-qty-label').textContent = 'Quantity' + (unit && unit !== 'unit' ? ' (' + unit + ')' : '');
-  document.getElementById('tr-title').textContent = div ? 'Dividend' : (tradeType === 'sell' ? 'Sell' : (isNew ? 'Add asset / investment' : 'Buy more'));
+  document.getElementById('tr-title').textContent = div ? 'Dividend' : dep && !isNew ? (tradeType === 'sell' ? 'Withdraw' : 'Add money')
+    : (tradeType === 'sell' ? 'Sell' : (isNew ? 'Add asset / investment' : 'Buy more'));
+  if (dep) document.getElementById('tr-acct-label').textContent = 'Broker (optional)';
+  if (dep) document.getElementById('tr-account').placeholder = 'Empty = a bank deposit (shown under Other assets)';
   var hint = '', rate = tradeRate();
   if (tradeType === 'sell' && h) hint = 'You hold ' + fmtQty(h.quantity) + (h.unit ? ' ' + h.unit : '') + (h.avgCost ? ' · avg cost ' + fmtMoney(h.avgCost) + (cur !== 'THB' && rate ? ' ≈ ' + fmtCur(h.avgCost / rate, cur) : '') : '') + '.' +
     (h.lockedQty > 0 ? ' Locked: ' + fmtQty(h.lockedQty) + ', free to sell: ' + fmtQty(h.freeQty) + '.' : '');
@@ -508,6 +540,8 @@ function tradeFormUpdate() {
     hint = 'Amount after tax. ' + (to ? 'Paid to ' + to + ' (set on the broker), not into ' + acct + '\'s cash.'
       : acct ? 'Paid into ' + acct + '\'s cash.' : '') + ' Also counted as income in Money Tracker.';
   }
+  else if (dep) hint = tradeType === 'sell' ? 'Enter what the bank paid you: anything over the amount deposited is realised interest.'
+    : 'Interest is added to its value day by day until the maturity date (simple interest, before 15% tax). Not counted as spending.';
   else if (tradeType === 'buy') hint = 'Not counted as spending — it moves money from the broker\'s cash into the holding.';
   document.getElementById('tr-hint').textContent = hint;
   tradeCalc();
@@ -530,10 +564,11 @@ function saveTrade() {
   var id = document.getElementById('tr-holding').value, h = id ? holdingById(id) : null;
   var kind = h ? h.kind : document.getElementById('tr-kind').value, asset = isAssetKind(kind), div = tradeType === 'dividend';
   var amount = parseFloat(document.getElementById('tr-amount').value);
-  var qty = asset ? (tradeType === 'sell' && h ? h.quantity : 1) : parseFloat(document.getElementById('tr-qty').value);
-  var price = asset ? amount : parseFloat(document.getElementById('tr-price').value);
+  var dep = kind === 'deposit';
+  var qty = asset ? (tradeType === 'sell' && h ? h.quantity : 1) : dep ? (tradeType === 'sell' && h ? h.quantity : amount) : parseFloat(document.getElementById('tr-qty').value);
+  var price = asset ? amount : dep ? (qty > 0 ? amount / qty : 0) : parseFloat(document.getElementById('tr-price').value);
   if (!h && !document.getElementById('tr-name').value.trim()) { toast('Enter a name'); return; }
-  if (!div && !(qty > 0)) { toast('Enter the quantity'); return; }
+  if (!div && !(qty > 0)) { toast(dep ? 'Enter the amount' : 'Enter the quantity'); return; }
   if (!(amount > 0)) { toast(div ? 'Enter the dividend' : 'Enter the total'); return; }
   if (!div && !asset && !(price > 0)) price = amount / qty;
   if (asset && tradeType === 'sell') price = amount / qty;
@@ -544,6 +579,11 @@ function saveTrade() {
     note: document.getElementById('tr-note').value.trim(), id: newClientId(div ? 'WD' : 'X') };   // WD: exported to Money Tracker (C8)
   if (!h) payload.holding = { name: document.getElementById('tr-name').value.trim(), kind: kind,
     symbol: document.getElementById('tr-symbol').value, unit: asset ? '' : (document.getElementById('tr-unit').value.trim() || kindInfo(kind)[4]) };
+  if (!h && dep) {
+    payload.holding.interestRate = document.getElementById('tr-irate').value; payload.holding.maturityDate = document.getElementById('tr-maturity').value;
+    payload.holding.bank = document.getElementById('tr-bank').value.trim();
+    if (payload.holding.maturityDate && payload.holding.maturityDate <= payload.date) { toast('The maturity date should be after the deposit date'); return; }
+  }
   var lock = tradeType === 'buy' && kind === 'fund' ? document.getElementById('tr-lock').value : '';
   var rmf = tradeType === 'buy' && kind === 'fund' && parseInt(document.getElementById('tr-lock-quick').getAttribute('data-years'), 10) === -2;
   if (rmf) payload.lockRule = 'rmf';                                               // the backend works out the date

@@ -3,6 +3,7 @@
 One line per change the user would notice. Newest first.
 
 ## 2026-12-21
+- New type **Fixed deposit**: enter the amount, interest rate, maturity date and bank. Its value grows with the interest day by day (simple interest, before the 15% tax) and stops at maturity; withdraw it with **Withdraw** and the interest becomes realised profit. Deposits count in your total, show as their own **Deposits** class in Allocation, and are part of the Retirement tab's invested assets. Needs the backend redeployed (it deploys from `main` automatically).
 - New **Portfolio → Retirement** tab: will your money last? Enter your ages, spending, inflation, returns, savings and provident fund to see the target at retirement, what you'll have, the gap, the monthly saving that closes it and when the money would run out, with a chart of your money by age, a "Saving each year" chart (tap a bar), a what-if table and named scenarios you can save and compare side by side. Invested assets can follow your Wealth Planner total (investments + broker cash) or be typed in. Scenarios are kept in your sheet (new tab RetirementScenarios), so they are on every device. Needs the backend redeployed (it deploys from `main` automatically).
 
 ## 2026-12-18

@@ -5,7 +5,7 @@
 // Loaded as a plain <script> (not a module): functions are global.
 
 // Type groups, in this order (the kinds are HOLDING_KINDS in src/10_holdings.gs; an unknown kind counts as "other").
-var GROUP_KINDS = [['stock','Stocks'], ['etf','ETFs'], ['fund','Mutual funds'], ['gold','Gold'], ['crypto','Crypto'], ['bond','Bonds'],
+var GROUP_KINDS = [['stock','Stocks'], ['etf','ETFs'], ['fund','Mutual funds'], ['gold','Gold'], ['crypto','Crypto'], ['bond','Bonds'], ['deposit','Fixed deposits'],
   ['property','Property'], ['vehicle','Vehicles'], ['electronics','Electronics'], ['other','Other assets']];
 var GROUP_OTHER = 'Other assets';           // by broker: things with no broker (the backend's OTHER_ASSETS row)
 
