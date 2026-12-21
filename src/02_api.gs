@@ -51,6 +51,9 @@ function dispatch(p) {
       case "getTrades":              return jsonResponse(getTrades());
       case "addTrade":               return addTrade(p);
       case "deleteTrade":            return deleteTrade(p);
+      case "getRetirementScenarios": return jsonResponse(getRetirementScenarios());
+      case "saveRetirementScenario": return saveRetirementScenario(p);
+      case "deleteRetirementScenario": return deleteRetirementScenario(p);
       case "importTrades":           return importTrades(p);
       case "importPack":             return importPack(p);
       case "getBrokers":             return jsonResponse(getBrokers());
@@ -68,13 +71,14 @@ function bootstrap(p) {
     var hld = holdingsData();
     var pf  = portfolioMeta();
     var tr  = getTrades().trades;
+    var rt  = getRetirementScenarios().scenarios;
   } finally { _readCache = null; }
   var ex = exportsSafe();                          // also gives the broker cash ledger
   var brokers = ex.ok ? ex.ledger : { ok: false, error: ex.error };
   brokers.exported = ex.ok ? { values: ex.values, dividends: ex.dividends, asOf: ex.asOf } : null;
   var props = PropertiesService.getScriptProperties();
   return jsonResponse({ ok: true, sheet: SpreadsheetApp.getActiveSpreadsheet().getName(), today: todayStr(),
-    holdings: hld, portfolio: pf, trades: tr, brokers: brokers,
+    holdings: hld, portfolio: pf, trades: tr, brokers: brokers, retirement: rt,
     prices: { last: props.getProperty("LAST_PRICE_REFRESH") || "", daily: !!props.getProperty("PRICES_DAILY") },
     backup: { last: props.getProperty("LAST_BACKUP") || "", weekly: !!props.getProperty("BACKUP_WEEKLY") } });
 }

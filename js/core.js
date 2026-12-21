@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════
 // Shown in Settings so you can tell whether the phone has the latest update.
 // Bump with every release: the date of the newest CHANGELOG.md heading (add .2, .3 for more the same day).
-var APP_VERSION = '2026.12.18.2';
+var APP_VERSION = '2026.12.21';
 // Storage keys start with "wealth": Money Tracker lives on the same github.io address and shares localStorage.
 // The URL is kept in plain text (it is useless without the token). The token is only in memory while the app is
 // unlocked; at rest it is in the encrypted vault (js/lock.js). Starting, locking and unlocking: js/lockscreen.js.
@@ -189,6 +189,7 @@ function loadAll() {
     if (d.trades) setTrades(d.trades);
     else if (journalOn && !trades) loadTrades();      // backend from before the trading journal moved here (3b)
     setBrokers(d.brokers);                            // backend from before step 3d: no brokers section
+    setRetirement(d.retirement);                      // undefined from a backend without the planner
     loaded = true;
     renderAll();
   }).catch(function() {
@@ -203,6 +204,7 @@ function clearAppData() {
   queueMem = []; flushing = null; queueWrites = Promise.resolve(); updateSyncNote();
   brokerData = null; editBrokerName = null; openHoldingId = null; holdCollapsed = {};
   trades = null; tradesLoading = false; journalOn = true; tjPending = null; packPending = null;
+  clearRetirement();
   portfolioMeta = { targets: {}, benchmarkSymbol: 'INDEXBKK:SET', benchmark: null, birthDate: '', tradeCount: 0 };
   document.getElementById('settings-birth').value = '';
   document.getElementById('backup-status').textContent = '';
