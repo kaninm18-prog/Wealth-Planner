@@ -43,6 +43,7 @@
 //    FX_RATES (THB per unit from the last price refresh),
 //    SEC_API_KEY (Thai SEC Open API key for fund NAVs, set by hand, never in code), SEC_FUND_IDS (fund → SEC project id cache),
 //    FN_FUND_IDS (fund → Finnomena fund id cache).
+//    RetirementScenarios → Id | Name | Inputs (JSON text of the planner's inputs) | SavedAt   (src/20_retirement.gs)
 // ============================================================
 
 var SHEET = {
@@ -53,7 +54,8 @@ var SHEET = {
   BROKERS:      "Brokers",
   PRICES:       "_Prices",
   EXPORT_VALUES:    "_Export_Values",
-  EXPORT_DIVIDENDS: "_Export_Dividends"
+  EXPORT_DIVIDENDS: "_Export_Dividends",
+  RETIREMENT:   "RetirementScenarios"
 };
 
 // Column headers for each tab, written when a tab is first created.
@@ -62,6 +64,7 @@ HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice"
 HEADERS[SHEET.HOLDING_TXNS] = ["Id","HoldingId","Date","Type","Quantity","Price","Amount","Fee","Account","Note","LinkedId","OrigAmount","Currency","FeeOrig","TaxOrig","LockUntil","SwitchId","SwitchValue"];
 HEADERS[SHEET.TRADES]       = ["Id","Ticket","Symbol","Side","Volume","OpenTime","OpenPrice","CloseTime","ClosePrice","Commission","Swap","Profit","Account","Note","Currency"];
 HEADERS[SHEET.TARGETS]      = ["Class","TargetPct"];
+HEADERS[SHEET.RETIREMENT]   = ["Id","Name","Inputs","SavedAt"];
 HEADERS[SHEET.BROKERS]      = ["Name","Currency","DividendsTo","Rate","Note","OpeningCash"];
 HEADERS[SHEET.PRICES]       = ["Symbol","Price","Currency"];
 // The export tabs' columns are the contract with Money Tracker: never reorder them.

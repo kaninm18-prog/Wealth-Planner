@@ -59,12 +59,15 @@ const holdings = [
     { realized: 100, invested: 300, proceeds: 400 }),
 ];
 const total = holdings.reduce((a, h) => a + h.value, 0);
+const bootstrap_investments = () => total - 450000;
 const bootstrap = {
   ok: true, prices: { last: '2026-11-20T07:00:00Z', daily: true },
   holdings: { ok: true, holdings, totals: { value: total, cost: 0, unrealized: 0, realized: 100, dividends: 0, investments: total - 450000, assets: 450000 } },
   portfolio: { ok: true, targets: {}, benchmarkSymbol: 'INDEXBKK:SET', benchmark: null, tradeCount: 0 },
   backup: { last: '2026-12-14', weekly: true },
   trades: [],
+  retirement: [{ id: 'R1', name: 'SecretPlanRRR', savedAt: '2026-12-20T03:00:00Z', inputs: { age: 35, retireAge: 60, lifeAge: 90, spend: 50000, income: 0,
+    inflation: 3, pf: 1200000, saving: 20000, saveUp: 3, retPre: 6, retPost: 4, assetsFromApp: true } }],
   brokers: { ok: true, flows: { status: 'ok', setUp: true },
     other: { name: 'Other assets', value: 492000, positions: [{ id: 'H3', quantity: 1 }, { id: 'H4', quantity: 1 }] },
     brokers: [
@@ -94,6 +97,7 @@ const bootstrap = {
       page.calls.push(body);
       const ans = body.token !== TOKEN ? { ok: false, auth: true, error: 'unauthorized' }
         : body.action === 'bootstrap' ? bootstrap : body.action === 'setBirthDate' ? { ok: true, birthDate: body.birthDate }
+        : body.action === 'saveRetirementScenario' ? { ok: true, id: body.id, savedAt: '2026-12-21T03:00:00Z' }
         : body.action === 'backupNow' ? { ok: true, name: 'Wealth Planner - backup 2026-12-16', last: '2026-12-16' }
         : body.action === 'addHoldingTxn' && body.type === 'sell' && body.quantity > 1000 ? { ok: false, error: 'You only hold 100 shares' }
         : { ok: true, updated: [], failed: [], rates: {} };
@@ -379,7 +383,10 @@ const bootstrap = {
       assert.match(await page.textContent('#sync-note'), /📴 Offline · 2 entries waiting to be sent/);
       const stored = await page.evaluate(() => localStorage.getItem('wealthQueue_v1'));
       assert.ok(stored && JSON.parse(stored).n === 2, 'kept on the device');
-      assert.ok(!/PTT|H1|addHoldingTxn/.test(stored), 'encrypted: nothing readable at rest');
+      // Only the encrypted box is stored. (Short strings such as PTT or H1 can turn up in random base64 by chance,
+      // about 1 run in 10, so look for things that can't: the action name and quoted values.)
+      assert.deepEqual(Object.keys(JSON.parse(stored)).sort(), ['ct', 'iv', 'n', 'v'], 'only the encrypted box');
+      assert.ok(!/addHoldingTxn|"PTT"|"H1"|holdingId/.test(stored), 'encrypted: nothing readable at rest');
       const ids = await page.evaluate(() => queueMem.map(x => x.id));
       await page.evaluate(() => lockNow());
       assert.equal(await page.evaluate(() => queueMem.length), 0, 'forgotten in memory on lock');
@@ -392,6 +399,46 @@ const bootstrap = {
       assert.equal(await page.evaluate(() => localStorage.getItem('wealthQueue_v1')), null, 'nothing left waiting');
       assert.equal(await page.isVisible('#sync-note'), false);
     });
+    await check(theme + ': Retirement: starts from the newest scenario, uses the app total, updates as you type, saves and compares', async () => {
+      await page.evaluate(() => openPortfolio('retirement'));
+      await page.locator('#rt-hero .rt-verdict').waitFor();
+      const appTotal = await page.evaluate(() => appInvestTotal());
+      assert.equal(appTotal, Math.round(bootstrap_investments() + 1000), 'investments + broker cash');
+      assert.equal(await page.locator('#rt-assets').isDisabled(), true);
+      assert.equal(+(await page.inputValue('#rt-assets')), appTotal);
+      assert.equal(await page.inputValue('#rt-saving'), '20000', 'the newest saved scenario is the starting point');
+      const before = await page.locator('#rt-hero').innerText();
+      // the maths on screen is the shared file's
+      const want = await page.evaluate(() => RetireCalc.planPct(rtValues(retireIn)).target);
+      assert.match(before, new RegExp('Target at retirement\\s+' + (await page.evaluate(t => rtShort(t), want)).replace(/[.$]/g, '\\$&'), 'i'));
+      await page.fill('#rt-spend', '30000');
+      assert.notEqual(await page.locator('#rt-hero').innerText(), before, 'results follow the inputs');
+      await page.locator('.rt-yr').nth(3).click();
+      assert.match(await page.locator('#rt-charts').innerText(), /Age 38: put in/);
+      // typed assets: starts from today's total, then follows what is typed
+      await page.click('#rt-fromapp');
+      assert.equal(await page.locator('#rt-assets').isDisabled(), false);
+      assert.equal(+(await page.inputValue('#rt-assets')), appTotal);
+      await page.fill('#rt-assets', '2000000');
+      assert.equal(await page.evaluate(() => rtValues(retireIn).assets), 2000000);
+      // save → listed and compared
+      await page.fill('#rt-retireAge', '55');
+      await page.fill('#rt-name', 'Retire at 55 typed');
+      page.calls.length = 0;
+      await page.click('.rt-save .btn');
+      await page.locator('.rt-sc-n', { hasText: 'Retire at 55 typed' }).waitFor();
+      const call = page.calls.find(c => c.action === 'saveRetirementScenario');
+      assert.equal(call.inputs.retireAge, 55); assert.equal(call.inputs.assetsFromApp, false); assert.equal(call.inputs.assets, 2000000);
+      assert.match(call.id, /^R/);
+      await page.click('.rt-sc:has-text("SecretPlanRRR") input[type=checkbox]');
+      const cmp = await page.locator('#rt-compare').innerText();
+      assert.match(cmp, /Now/); assert.match(cmp, /Retire at 55 typed/); assert.match(cmp, /SecretPlanRRR/);
+      await fits(page);
+      if (SHOTS) { await page.locator('#pf-tab-retirement').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(SHOTS, theme + '-retire-top.png') });
+        for (const [sel, n] of [['#rt-charts', 'charts'], ['.card:has(#rt-assets)', 'form'], ['#rt-numbers', 'numbers'], ['#rt-whatif', 'whatif'], ['#rt-scen', 'scen'], ['#rt-compare', 'compare']])
+          await page.locator(sel).screenshot({ path: path.join(SHOTS, theme + '-retire-' + n + '.png') }); }
+      await page.evaluate(() => closePortfolio());
+    });
     await check(theme + ': lock forgets the folded groups; the Type | Broker choice stays', async () => {
       await page.evaluate(() => openTrade('sell', 'H2'));
       await page.fill('#tr-qty', '900');
@@ -402,6 +449,7 @@ const bootstrap = {
       assert.equal(await page.evaluate(() => portfolioMeta.birthDate + '|' + document.getElementById('settings-birth').value), '|', 'the birth date is forgotten');
       assert.equal(await page.locator('#sw-preview').textContent(), '', 'the switch preview is emptied');
       assert.equal(await page.locator('#sw-from option').count(), 0);
+      assert.equal(await page.evaluate(() => JSON.stringify([retireIn, retireScenarios, retireCmp])), '[null,null,{}]', 'the retirement inputs and scenarios are forgotten');
       assert.equal(await page.locator('#holdings-section').textContent().then(t => /Finnomena|KFSSF/.test(t)), false);
       for (const k of PIN) await page.keyboard.press(k);
       await page.locator('#holdings-section .hold-group').first().waitFor();

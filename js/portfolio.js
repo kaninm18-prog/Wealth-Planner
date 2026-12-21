@@ -30,11 +30,12 @@ function renderPortfolio() {
   if (!ov || !ov.classList.contains('open')) return;
   if (!journalOn && pfTab === 'trading') pfTab = 'allocation';
   document.getElementById('pf-tab-trading').style.display = journalOn ? '' : 'none';
-  ['allocation','returns','dividends','trading'].forEach(function(t){ document.getElementById('pf-tab-' + t).classList.toggle('active', t === pfTab); });
+  ['allocation','returns','dividends','trading','retirement'].forEach(function(t){ document.getElementById('pf-tab-' + t).classList.toggle('active', t === pfTab); });
   var el = document.getElementById('pf-body');
   if (pfTab === 'allocation') el.innerHTML = allocationHtml();
   else if (pfTab === 'returns') el.innerHTML = returnsHtml();
   else if (pfTab === 'dividends') el.innerHTML = dividendsHtml();
+  else if (pfTab === 'retirement') { el.innerHTML = retirementHtml(); rtUpdate(); rtScenariosRender(); }
   else if (!trades) { el.innerHTML = '<div class="loading-wrap"><div class="spinner"></div></div>'; if (!tradesLoading) { tradesLoading = true; loadTrades().then(function(){ tradesLoading = false; }); } }
   else el.innerHTML = tradingHtml();
 }

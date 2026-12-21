@@ -644,3 +644,53 @@ main { flex:1; padding:12px 16px calc(var(--nav-h) + 12px); max-width:500px; mar
 .pin-bio:disabled { opacity:.5; }
 .lock-link { background:none; border:none; color:#fff; opacity:.8; font-size:0.85rem; margin-top:18px; padding:8px 12px; cursor:pointer; text-decoration:underline; font-family:inherit; }
 @media (max-height: 600px) { .pin-key { width:60px; height:60px; font-size:1.35rem; } .pin-pad { grid-template-columns:repeat(3, 60px); gap:10px 20px; } .lock-icon { display:none; } }
+
+/* ── Portfolio → Retirement ── */
+.rt-verdict { font-size:1.35rem; font-weight:800; line-height:1.15; }
+.rt-verdict.bad { color:var(--expense-color); }
+.rt-verdict.good { color:var(--income-color); }
+.rt-legend { font-size:0.72rem; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:.05em; margin:12px 0 6px; }
+.rt-legend:first-child { margin-top:4px; }
+.rt-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+.rt-field { margin-bottom:0; min-width:0; }
+.rt-in { display:flex; align-items:center; gap:6px; }
+.rt-in i { font-style:normal; font-size:0.8rem; color:var(--text2); }
+.rt-in .form-control { min-width:0; }
+.rt-in .form-control:disabled { opacity:.75; }
+.rt-hint { font-size:0.7rem; color:var(--text2); margin-top:4px; line-height:1.35; }
+.rt-chk { display:flex; align-items:center; gap:6px; font-size:0.78rem; color:var(--text); min-height:32px; cursor:pointer; }
+.rt-chk input { width:18px; height:18px; accent-color:var(--primary); }
+.rt-err { color:var(--expense-color); font-size:0.8rem; font-weight:600; margin-top:8px; }
+.rt-err:empty { display:none; }
+.rt-sum { font-size:0.8rem; color:var(--text); margin-bottom:6px; }
+.rt-svg { display:block; width:100%; height:auto; }
+.rt-svg .tlbl { fill:var(--text2); font-size:9px; }
+.rt-svg .rt-lab { fill:var(--text); font-weight:700; }
+.rt-svg .rt-bad { fill:var(--expense-color); }
+.rt-grid-l { stroke:var(--border); stroke-width:1; }
+.rt-pre { fill:var(--primary); }
+.rt-post { fill:var(--text2); opacity:.5; }
+.rt-ret { stroke:var(--text2); stroke-dasharray:3 4; }
+.rt-target { stroke:var(--expense-color); stroke-width:3; stroke-linecap:round; }
+.rt-put { fill:var(--primary); }
+.rt-earn { fill:var(--income-color); }
+.rt-hit { fill:transparent; }
+.rt-yr { cursor:pointer; }
+.rt-yr.rt-dim .rt-put, .rt-yr.rt-dim .rt-earn { opacity:.4; }
+.rt-key { display:inline-block; width:9px; height:9px; border-radius:2px; vertical-align:baseline; margin:0 3px 0 6px; }
+.rt-key:first-child { margin-left:0; }
+.rt-key.put { background:var(--primary); }
+.rt-key.earn { background:var(--income-color); }
+.rt-table-wrap { overflow-x:auto; }
+.rt-table { width:100%; border-collapse:collapse; font-size:0.78rem; font-variant-numeric:tabular-nums; }
+.rt-table th, .rt-table td { padding:7px 6px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; color:var(--text); }
+.rt-table th { color:var(--text2); font-weight:600; font-size:0.72rem; }
+.rt-table th:first-child, .rt-table td:first-child { text-align:left; white-space:normal; }
+.rt-table tr.rt-first td { font-weight:700; }
+.rt-bar { height:5px; margin-top:4px; }
+.rt-save { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+.rt-save .form-control { flex:1; min-width:0; }
+.rt-sc { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:8px 0; border-top:1px solid var(--border); }
+.rt-sc-n { flex:1 1 150px; font-weight:600; font-size:0.85rem; color:var(--text); overflow-wrap:anywhere; }
+.rt-sc .btn { width:auto; }
+#rt-compare .rt-table td:first-child { min-width:112px; }

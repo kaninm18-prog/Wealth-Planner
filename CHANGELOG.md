@@ -2,6 +2,9 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-21
+- New **Portfolio → Retirement** tab: will your money last? Enter your ages, spending, inflation, returns, savings and provident fund to see the target at retirement, what you'll have, the gap, the monthly saving that closes it and when the money would run out, with a chart of your money by age, a "Saving each year" chart (tap a bar), a what-if table and named scenarios you can save and compare side by side. Invested assets can follow your Wealth Planner total (investments + broker cash) or be typed in. Scenarios are kept in your sheet (new tab RetirementScenarios), so they are on every device. Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-12-18
 - **Face ID:** Settings → PIN lock → **Turn on Face ID**, enter your PIN, then tap **Face ID**. From then on the lock screen asks for Face ID by itself (or tap **🙂 Face ID**); your PIN keeps working. It is as safe as the PIN: Face ID unlocks your PIN, which stays encrypted on this device and is never stored readable. Needs an iPhone or iPad with iOS / iPadOS 18.4 or newer; elsewhere the app says it can't and the PIN works as before. Changing the PIN turns Face ID off (turn it on again); "Forgot PIN?" removes it with everything else.
 - Works without a connection: a buy, sale or dividend, a trade in the journal or a fund switch saved offline is kept on this device (encrypted with your PIN) and sent by itself when you're back online, in the order you saved them, never twice. The home screen shows "📴 Offline · 2 entries waiting to be sent". If the backend refuses one when it is sent (for example selling more than you hold), a message names it so you can enter it again. "Forgot PIN?" warns when entries are still waiting. Mutual-fund NAVs, prices and the home screen still need a connection to update.
