@@ -8,6 +8,8 @@
 //  HoldingTxns has extra columns at the end (FeeOrig C3, TaxOrig C6, LockUntil, SwitchId, SwitchValue), so it stays a superset of Money Tracker's.
 //    Holdings          → Id | Name | Kind | Symbol | Unit | CurrentPrice (THB/unit) | PriceDate | Note | Status | QuoteCurrency | NextXD | NextDividend (per unit) | PriceSource
 //                        PriceSource = where CurrentPrice came from: market (refresh, switch value), manual (typed), trade (last buy/sale: a placeholder)
+//                        | InterestRate (% a year) | MaturityDate | Bank   — fixed deposits only (kind "deposit"): the amount is the
+//                        quantity at ฿1 a unit, and its value adds simple interest from the deposit date to today (to maturity at most).
 //    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue
 //                        Account = the broker's name (plain text). LinkedId is kept for the layout but stays empty here:
 //                        fees and dividends are not copied into Expenses/Income (those tabs don't exist in this app).
@@ -60,7 +62,7 @@ var SHEET = {
 
 // Column headers for each tab, written when a tab is first created.
 var HEADERS = {};
-HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource"];
+HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource","InterestRate","MaturityDate","Bank"];
 HEADERS[SHEET.HOLDING_TXNS] = ["Id","HoldingId","Date","Type","Quantity","Price","Amount","Fee","Account","Note","LinkedId","OrigAmount","Currency","FeeOrig","TaxOrig","LockUntil","SwitchId","SwitchValue"];
 HEADERS[SHEET.TRADES]       = ["Id","Ticket","Symbol","Side","Volume","OpenTime","OpenPrice","CloseTime","ClosePrice","Commission","Swap","Profit","Account","Note","Currency"];
 HEADERS[SHEET.TARGETS]      = ["Class","TargetPct"];

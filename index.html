@@ -107,7 +107,14 @@
         <div class="form-group" style="flex:1"><label class="form-label">Type</label><select class="form-control" id="hd-kind"></select></div>
         <div class="form-group" style="flex:1"><label class="form-label">Symbol (optional)</label><input type="text" class="form-control" id="hd-symbol"></div>
       </div>
-      <div class="form-group"><label class="form-label">Unit (optional)</label><input type="text" class="form-control" id="hd-unit" placeholder="e.g. shares, baht-weight, units"></div>
+      <div class="form-group" id="hd-unit-group"><label class="form-label">Unit (optional)</label><input type="text" class="form-control" id="hd-unit" placeholder="e.g. shares, baht-weight, units"></div>
+      <div id="hd-deposit" style="display:none">
+        <div style="display:flex;gap:10px">
+          <div class="form-group" style="flex:1"><label class="form-label">Interest rate (% a year)</label><input type="number" class="form-control" id="hd-rate" inputmode="decimal" step="any"></div>
+          <div class="form-group" style="flex:1"><label class="form-label">Maturity date</label><input type="date" class="form-control" id="hd-maturity"></div>
+        </div>
+        <div class="form-group"><label class="form-label">Bank</label><input type="text" class="form-control" id="hd-bank"></div>
+      </div>
       <div class="form-group"><label class="form-label">Note</label><input type="text" class="form-control" id="hd-note"></div>
       <button class="btn btn-primary btn-sm" onclick="saveHoldingDetails()">Save details</button>
     </div>
@@ -136,14 +143,21 @@
       <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-control" id="tr-name" placeholder="e.g. Gold bar 96.5%, PTT, K-USA fund, Honda Jazz"></div>
       <div style="display:flex;gap:10px">
         <div class="form-group" style="flex:1"><label class="form-label">Type</label><select class="form-control" id="tr-kind" onchange="tradeFormUpdate()"></select></div>
-        <div class="form-group" style="flex:1"><label class="form-label">Symbol (optional)</label><input type="text" class="form-control" id="tr-symbol" placeholder="PTT.BK, NASDAQ:AAPL, KFSSF"></div>
+        <div class="form-group" style="flex:1" id="tr-symbol-group"><label class="form-label">Symbol (optional)</label><input type="text" class="form-control" id="tr-symbol" placeholder="PTT.BK, NASDAQ:AAPL, KFSSF"></div>
       </div>
-      <div class="fx-hint" style="display:block;margin:-6px 0 10px">With a symbol, the price updates automatically every day (Thai stocks: add .BK). Gold in oz, baht-weight or grams follows the world gold price automatically (an estimate). Thai mutual funds (type Mutual fund): use the fund's short name, e.g. KFSSF, or SEC:K-USA-A(A) for one class — the daily NAV comes from Finnomena (usually the last business day's), or from the Thai SEC (about 10 days older) when Finnomena has none.</div>
+      <div id="tr-deposit" style="display:none">
+        <div style="display:flex;gap:10px">
+          <div class="form-group" style="flex:1"><label class="form-label">Interest rate (% a year)</label><input type="number" class="form-control" id="tr-irate" inputmode="decimal" step="any" placeholder="e.g. 1.8"></div>
+          <div class="form-group" style="flex:1"><label class="form-label">Maturity date</label><input type="date" class="form-control" id="tr-maturity"></div>
+        </div>
+        <div class="form-group"><label class="form-label">Bank</label><input type="text" class="form-control" id="tr-bank" placeholder="e.g. KBank, SCB"></div>
+      </div>
+      <div class="fx-hint" id="tr-symbol-hint" style="display:block;margin:-6px 0 10px">With a symbol, the price updates automatically every day (Thai stocks: add .BK). Gold in oz, baht-weight or grams follows the world gold price automatically (an estimate). Thai mutual funds (type Mutual fund): use the fund's short name, e.g. KFSSF, or SEC:K-USA-A(A) for one class — the daily NAV comes from Finnomena (usually the last business day's), or from the Thai SEC (about 10 days older) when Finnomena has none.</div>
       <div class="form-group" id="tr-unit-group"><label class="form-label">Unit (optional)</label><input type="text" class="form-control" id="tr-unit" placeholder="shares, baht-weight, units"></div>
     </div>
     <div class="form-group"><label class="form-label" id="tr-acct-label">Broker</label>
       <input type="text" class="form-control" id="tr-account" list="broker-list" autocomplete="off" oninput="tradeFormUpdate()"></div>
-    <div style="display:flex;gap:10px">
+    <div style="display:flex;gap:10px" id="tr-cur-row">
       <div class="form-group" style="flex:1"><label class="form-label">Currency</label>
         <select class="form-control" id="tr-currency" onchange="onTradeCurrency()"></select></div>
       <div class="form-group" style="flex:1" id="tr-rate-group"><label class="form-label" id="tr-rate-label">1 USD = ฿</label>

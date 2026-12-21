@@ -6,7 +6,7 @@
 // a fee stays in the HoldingTxns Fee column, a dividend stays a "dividend" row (tax withheld in Fee).
 // Account is the broker's name; its cash and value are worked out in src/15_brokers.gs (step 3d).
 // Cost basis uses the average-cost method.
-var HOLDING_KINDS = { gold: "investment", stock: "investment", etf: "investment", fund: "investment",
+var HOLDING_KINDS = { gold: "investment", deposit: "investment", stock: "investment", etf: "investment", fund: "investment",
   crypto: "investment", bond: "investment", property: "asset", vehicle: "asset", electronics: "asset", other: "asset" };
 
 function holdingTxnRows() {
@@ -91,7 +91,7 @@ function holdingsData() {
       group: HOLDING_KINDS[kind] || "asset", symbol: String(d[3] || ""), unit: String(d[4] || ""),
       currentPrice: toFloat(d[5]), priceDate: formatDate(d[6]), note: String(d[7] || ""),
       status: String(d[8] || "active"), quoteCurrency: String(d[9] || ""), nextXD: formatDate(d[10]), nextDividend: toFloat(d[11]),
-      priceSource: String(d[12] || "") };
+      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || "") };
   });
   var totals = { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 };
   holdings.forEach(function(h) {
@@ -110,6 +110,7 @@ function holdingsData() {
     });
     var price = h.currentPrice || lastPrice;
     h.priceSource = priceSourceOf(h, mine, lastPrice);
+    if (h.kind === "deposit") { depositValue(h, mine, today); price = h.currentPrice; }
     h.priceError = h.priceSource === "trade" ? (failed[h.id] || "") : "";    h.quantity = Math.round(qty * 1e6) / 1e6;
     h.cost = round2(cost);
     h.avgCost = qty > 0 ? round2(cost / qty) : 0;
@@ -167,6 +168,24 @@ function holdingInCurrency(h, mine, fx) {
     rate: rate > 0 ? rate : null };
 }
 
+// ── Fixed deposits ──
+// The amount deposited is the quantity, at ฿1 a unit (so buys, withdrawals and average cost work as for anything
+// else). The value adds simple interest at InterestRate from the first deposit date to today, and stops at the
+// maturity date: what the bank pays, before the 15% withholding tax. Withdrawing at maturity is a sale for the
+// amount received; the interest is then realised profit. Not a money-rule change: a deposit is an investment like a bond.
+function depositValue(h, mine, today) {
+  var first = "";
+  mine.forEach(function(t){ if (t.type === "buy" && (!first || t.date < first)) first = t.date; });
+  var end = h.maturityDate && h.maturityDate < today ? h.maturityDate : today;
+  var days = first && end > first ? Math.round((Date.parse(end) - Date.parse(first)) / 86400000) : 0;
+  var years = function(to){ return first && to > first ? Math.round((Date.parse(to) - Date.parse(first)) / 86400000) / 365 : 0; };
+  h.depositStart = first;
+  h.currentPrice = 1 + (h.interestRate || 0) / 100 * days / 365;
+  h.priceDate = today; h.priceSource = "deposit"; h.priceError = "";
+  h.maturityPrice = h.maturityDate ? 1 + (h.interestRate || 0) / 100 * years(h.maturityDate) : null;
+  h.matured = !!(h.maturityDate && h.maturityDate <= today);
+}
+
 // ── Where the current price came from ──
 // Holdings column 13, PriceSource: "market" (a price refresh, or a fund switch's value), "manual" (typed in the app)
 // or "trade" (copied from your latest buy or sale: only a placeholder until a refresh finds a market price).
@@ -191,15 +210,32 @@ function priceFailures() {
 }
 function holdingFields(p) {
   var kind = HOLDING_KINDS[p.kind] ? p.kind : "other";
-  return { name: String(p.name || "").trim(), kind: kind, symbol: String(p.symbol || "").trim().toUpperCase(),
-    unit: String(p.unit || "").trim(), price: toFloat(p.currentPrice), note: String(p.note || "") };
+  return { name: String(p.name || "").trim(), kind: kind, symbol: kind === "deposit" ? "" : String(p.symbol || "").trim().toUpperCase(),
+    unit: kind === "deposit" ? "฿" : String(p.unit || "").trim(), price: kind === "deposit" ? 0 : toFloat(p.currentPrice), note: String(p.note || "") };
+}
+// Rate, maturity date and bank of a fixed deposit (columns 14–16, added to older sheets when first used)
+function depositError(p) {
+  var m = String(p.maturityDate || "").trim(), rate = toFloat(p.interestRate);
+  if (m && !/^\d{4}-\d{2}-\d{2}$/.test(m)) return "Maturity date should be a date (yyyy-MM-dd)";
+  if (rate < 0 || rate > 100) return "Interest rate should be a yearly % between 0 and 100";
+  return "";
+}
+function setDepositFields(sh, row, p) {
+  if (p.interestRate === undefined && p.maturityDate === undefined && p.bank === undefined) return;
+  var m = String(p.maturityDate || "").trim(), rate = toFloat(p.interestRate);
+  ensureHeaders(sh, 14, ["InterestRate", "MaturityDate", "Bank"]);
+  sh.getRange(row, 15).setNumberFormat("@");
+  sh.getRange(row, 14, 1, 3).setValues([[rate || "", m, String(p.bank || "").trim()]]);
 }
 function addHolding(p) {
   var f = holdingFields(p);
   if (!f.name) return jsonResponse({ ok: false, error: "Name required" });
   var sh = getSheet(SHEET.HOLDINGS), id = p.id || newId("H"), r = sh.getLastRow() + 1;
   sh.getRange(r, 7).setNumberFormat("@");
+  var bad = f.kind === "deposit" ? depositError(p) : "";
+  if (bad) return jsonResponse({ ok: false, error: bad });
   sh.getRange(r, 1, 1, 9).setValues([[id, f.name, f.kind, f.symbol, f.unit, f.price || "", f.price ? todayStr() : "", f.note, "active"]]);
+  if (f.kind === "deposit") setDepositFields(sh, r, p);
   if (f.price) setPriceSource(sh, r, "manual");
   return jsonResponse({ ok: true, id: id });
 }
@@ -208,6 +244,9 @@ function updateHolding(p) {
   if (!row) return staleResponse();
   var sh = getSheet(SHEET.HOLDINGS), cur = sh.getRange(row, 1, 1, 9).getValues()[0];
   var f = holdingFields(Object.assign({ name: cur[1], kind: cur[2], symbol: cur[3], unit: cur[4], currentPrice: cur[5], note: cur[7] }, p));
+  var bad = f.kind === "deposit" ? depositError(p) : "";
+  if (bad) return jsonResponse({ ok: false, error: bad });
+  if (f.kind === "deposit") setDepositFields(sh, row, p);
   var priceChanged = p.currentPrice !== undefined && toFloat(p.currentPrice) !== toFloat(cur[5]);
   sh.getRange(row, 7).setNumberFormat("@");
   sh.getRange(row, 2, 1, 7).setValues([[f.name, f.kind, f.symbol, f.unit, f.price || "",

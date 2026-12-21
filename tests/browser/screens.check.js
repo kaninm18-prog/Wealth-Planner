@@ -399,6 +399,44 @@ const bootstrap = {
       assert.equal(await page.evaluate(() => localStorage.getItem('wealthQueue_v1')), null, 'nothing left waiting');
       assert.equal(await page.isVisible('#sync-note'), false);
     });
+    await check(theme + ': fixed deposit: the add form asks for amount, rate, maturity and bank; the detail and Allocation show it', async () => {
+      await page.evaluate(() => openTrade('buy'));
+      await page.selectOption('#tr-kind', 'deposit');
+      for (const id of ['#tr-qp', '#tr-symbol-group', '#tr-unit-group', '#tr-cur-row', '#tr-fee-group', '#tr-tab-dividend']) assert.equal(await page.locator(id).isVisible(), false, id + ' hidden');
+      assert.equal(await page.locator('#tr-deposit').isVisible(), true);
+      assert.match(await page.textContent('#tr-amount-label'), /Amount deposited/);
+      await page.fill('#tr-name', 'KBank 12m'); await page.fill('#tr-amount', '100000');
+      await page.fill('#tr-irate', '1.8'); await page.fill('#tr-maturity', '2027-12-01'); await page.fill('#tr-bank', 'KBank');
+      await page.fill('#tr-date', '2026-12-01');
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#trade-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-form.png') }); }
+      page.calls.length = 0;
+      await page.click('#tr-save');
+      await page.waitForFunction(() => !document.querySelector('#trade-modal.open'));
+      const c = page.calls.find(x => x.action === 'addHoldingTxn');
+      assert.deepEqual({ type: c.type, quantity: c.quantity, price: c.price, amount: c.amount, kind: c.holding.kind, rate: c.holding.interestRate, mat: c.holding.maturityDate, bank: c.holding.bank, cur: c.currency },
+        { type: 'buy', quantity: 100000, price: 1, amount: 100000, kind: 'deposit', rate: '1.8', mat: '2027-12-01', bank: 'KBank', cur: undefined });
+      // the detail of a deposit (as the backend sends it)
+      await page.evaluate(() => {
+        holdings.push({ id: 'HD', name: 'KBank 12m', kind: 'deposit', group: 'investment', symbol: '', unit: '฿', note: '', quantity: 100000, value: 100990, cost: 100000,
+          unrealized: 990, realized: 0, dividends: 0, fees: 0, taxWithheld: 0, avgCost: 1, priced: true, currentPrice: 1.0099, priceDate: '2026-12-21', autoPrice: false,
+          priceSource: 'deposit', invested: 100000, proceeds: 0, firstDate: '2026-06-21', lastDate: '2026-06-21', firstBuy: '2026-06-21', lots: [], lockedQty: 0, freeQty: 100000,
+          interestRate: 1.8, maturityDate: '2027-06-21', bank: 'KBank', depositStart: '2026-06-21', maturityPrice: 1.018, matured: false,
+          txns: [{ id: 'XD', type: 'buy', date: '2026-06-21', quantity: 100000, price: 1, amount: 100000, account: '', fee: 0, note: '' }] });
+        openHolding('HD');
+      });
+      const d = await page.locator('#hd-body').innerText();
+      for (const re of [/Deposited\s+฿100,000/i, /Value today\s+฿100,990/i, /\+฿990 interest so far/, /1\.8% a year/, /Matures\s+21 Jun 2027/i, /worth ฿101,800/, /KBank/]) assert.match(d, re);
+      assert.equal(await page.locator('#hd-price').count(), 0, 'no price box: the value is worked out');
+      assert.match(await page.locator('#hd-history').innerText(), /Deposited/);
+      const acts = await page.locator('#hd-actions').innerText();
+      assert.match(acts, /Add money/); assert.match(acts, /Withdraw/); assert.doesNotMatch(acts, /Dividend|Switch/);
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#holding-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-detail.png') }); }
+      await page.evaluate(() => { closeModal('holding-modal'); renderAll(); openPortfolio('allocation'); });
+      assert.match(await page.locator('#pf-body').innerText(), /Deposits\s+฿100,990/);
+      assert.match(await page.locator('#holdings-section').innerText(), /1\.8% a year · matures 21 Jun 2027 · KBank/);
+      await page.evaluate(() => { closePortfolio(); holdings.pop(); renderAll(); });
+    });
     await check(theme + ': Retirement: starts from the newest scenario, uses the app total, updates as you type, saves and compares', async () => {
       await page.evaluate(() => openPortfolio('retirement'));
       await page.locator('#rt-hero .rt-verdict').waitFor();
