@@ -29,6 +29,9 @@ New buys/sales/dividends, trades and fund switches made offline are queued and s
 - Dividends: each broker has a setting, paid to the broker account or to a chosen bank account. Every dividend is always recorded here
   **and** as Income in Money Tracker. Fees are recorded here only.
 - Cost basis uses the average-cost method.
+- Provident fund: a holding of kind `pvd` (`src/21_pvd.gs`, `js/pvd.js`). Its value is the statement balance (Holdings CurrentPrice + PriceDate)
+  plus contributions dated after it; contributions are buys with Quantity = Amount and a `Contributor` (you / employer). It is exported as its
+  own `_Export_Values` row "Provident fund", so Money Tracker only counts it if an account there is linked to it. Can't be sold here (v1).
 - RMF buys (`lockRule: "rmf"`) are locked until the **later** of the 55th birthday and 5 years after the fund's **first** buy, carried through fund switches (`rmfUnlockDate`, `firstBuyDates`, `src/10_holdings.gs`); the birth date is the Script Property `BIRTH_DATE`, set in Settings, held in memory only while unlocked. Saved `LockUntil` dates are never rewritten.
 
 ## Working on the code
@@ -42,7 +45,7 @@ New buys/sales/dividends, trades and fund switches made offline are queued and s
   Keep the front end working on older phones (no syntax newer than what's already used).
 - PIN lock: never write the token or anything read from the sheet to `localStorage` in plain text (encrypt it with `lockKey`
   like `lockSaveRates`, or keep it in memory only). Every new variable or part of the page that holds such data must be
-  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js`, `screens.check.js`, `faceid.check.js` and `layout.check.js` (phone and laptop sizes); need Playwright). CI runs them on every push and PR.
+  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js`, `screens.check.js`, `faceid.check.js`, `layout.check.js` (phone and laptop sizes) and `pvd.check.js`; need Playwright). CI runs them on every push and PR.
 - Helpers in `src/01_helpers.gs` match Money Tracker's, so code can be ported unchanged.
 - New back-end action: add a `case` in `route()` + the function in the right feature file + a test.
 - New tab: add it to `SHEET` and its headers to `HEADERS` in `src/00_config.gs`; if it has an `Id` column, set `ID_COL`.

@@ -40,6 +40,8 @@ function setBroker(p) {
   if (!name) return jsonResponse({ ok: false, error: "Name required" });
   if (name.toLowerCase() === OTHER_ASSETS.toLowerCase())
     return jsonResponse({ ok: false, error: "\"" + OTHER_ASSETS + "\" is kept for things with no broker. Choose another name." });
+  if (name.toLowerCase() === PVD_ACCOUNT.toLowerCase())
+    return jsonResponse({ ok: false, error: "\"" + PVD_ACCOUNT + "\" is kept for your provident fund. Choose another name." });
   var cur = String(p.currency || "THB").trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(cur)) return jsonResponse({ ok: false, error: "Currency should be a 3-letter code such as THB or USD" });
   var to = String(p.dividendsTo || "").trim();
@@ -210,8 +212,8 @@ function brokerLedger() {
   //  • held at more than one broker: it stays in the no-broker slice, and those brokers get a warning.
   // A sell bigger than its slice takes the rest from the no-broker slice, then from the other brokers
   // in proportion to what they hold, with a warning (so no slice is negative and the totals still add up).
-  var qtyAt = {}, MOVED = "Moved without a broker — check where it is held";
-  function heldAt(q) { return Object.keys(q).filter(function(k){ return k && q[k] > 1e-9; }); }
+  var qtyAt = {}, MOVED = "Moved without a broker — check where it is held", PVD_KEY = "\u0000pvd";
+  function heldAt(q) { return Object.keys(q).filter(function(k){ return k && k !== PVD_KEY && q[k] > 1e-9; }); }
   function take(q, k, n) {                              // take n out of slice k; returns the slices that gave
     var got = Math.min(n, Math.max(q[k] || 0, 0)), from = [];
     if (got > 0) { q[k] -= got; n -= got; }
@@ -230,6 +232,8 @@ function brokerLedger() {
     .sort(function(a, b){ return a.date === b.date ? a.rowIndex - b.rowIndex : a.date.localeCompare(b.date); })
     .forEach(function(t) {
       var q = qtyAt[t.holdingId] || (qtyAt[t.holdingId] = {}), k = t.account || "";
+      var ph = holdingById[t.holdingId];
+      if (ph && ph.kind === "pvd") { q[PVD_KEY] = (q[PVD_KEY] || 0) + (t.type === "buy" ? t.quantity : -t.quantity); return; }   // its own row
       if (k) broker(k);
       if (!k) {
         var at = heldAt(q);
@@ -289,10 +293,13 @@ function brokerLedger() {
   var oth = positions("");
   check.rowsThb += oth.thb;
   var other = { name: OTHER_ASSETS, currency: "THB", value: round2(oth.thb), valueThb: round2(oth.thb), positions: oth.list };
+  var pv = positions(PVD_KEY);
+  check.rowsThb += pv.thb;
+  var pvd = pv.list.length ? { name: PVD_ACCOUNT, currency: "THB", value: round2(pv.thb), valueThb: round2(pv.thb), positions: pv.list } : null;
   // Every holding's value must land in exactly one row: rows = holdings + all broker cash
   check.diff = round2(check.rowsThb - check.holdingsThb - check.cashThb);
   Object.keys(check).forEach(function(k){ check[k] = round2(check[k]); });
-  return { ok: true, brokers: brokers, other: other, check: check,
+  return { ok: true, brokers: brokers, other: other, pvd: pvd, check: check,
     flows: { setUp: flows.setUp, status: flows.status, asOf: flows.asOf, error: flows.error } };
 }
 
@@ -342,6 +349,7 @@ function writeExports() {
     values.push([b.name, b.currency, b.unknown ? "" : b.value, b.unknown ? "" : b.valueThb, brokerAsOf]);   // blank = unknown, not 0
   });
   values.push([OTHER_ASSETS, "THB", L.other.value, L.other.valueThb, today]);
+  if (L.pvd) values.push([PVD_ACCOUNT, "THB", L.pvd.value, L.pvd.valueThb, today]);
   writeTab(SHEET.EXPORT_VALUES, values, [5]);
 
   var names = {}, paidTo = {};

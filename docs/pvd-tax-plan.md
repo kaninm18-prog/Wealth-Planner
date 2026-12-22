@@ -1,6 +1,6 @@
 # Plan: provident fund + tax planning
 
-Status: **draft, 2026-12-22**. Decisions for Arm are marked **D1…D7**, each with a recommendation. Nothing is built until they are agreed.
+Status: **agreed 2026-12-22**: Arm took every recommendation (D1–D7). Part A is built (below); part B is next.
 
 ## Why
 
@@ -23,7 +23,16 @@ The Revenue Department site (rd.go.th) couldn't be reached from the agent's sess
 
 ## What gets built
 
-### Part A: provident fund as a holding
+### Part A: provident fund as a holding (built 2026-12-22)
+
+As built: kind `pvd` (`src/21_pvd.gs`, `js/pvd.js`). Value = the statement balance (Holdings CurrentPrice + PriceDate)
++ contributions dated after it; with no statement yet, what was put in. Contributions are buys with Quantity = Amount and
+a `Contributor` column (you / employer). A new fund starts from the statement's two totals so far, so growth is right.
+It is exported as its own `_Export_Values` row, "Provident fund", **not** inside Other assets: Money Tracker's net worth
+doesn't change unless Arm links an account there to it (Arm's choice). No sells / withdrawals yet (leaving a job: later).
+The planned monthly reminder is simplified to: the form is filled in with last month's amounts.
+
+Planned:
 
 - A new kind of holding, **🏢 Provident fund**, with its value updated by hand from the PVD statement or portal (like property today; no live price).
 - Monthly contributions: an "employee" amount and an "employer" amount (D2), entered once as a monthly default and confirmed each month, like Money Tracker's ask-amount bills.

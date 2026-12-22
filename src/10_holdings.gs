@@ -7,7 +7,7 @@
 // Account is the broker's name; its cash and value are worked out in src/15_brokers.gs (step 3d).
 // Cost basis uses the average-cost method.
 var HOLDING_KINDS = { gold: "investment", stock: "investment", etf: "investment", fund: "investment",
-  crypto: "investment", bond: "investment", property: "asset", vehicle: "asset", electronics: "asset", other: "asset" };
+  crypto: "investment", bond: "investment", pvd: "investment", property: "asset", vehicle: "asset", electronics: "asset", other: "asset" };
 
 function holdingTxnRows() {
   return sheetToRows(getSheet(SHEET.HOLDING_TXNS), function(d, ri) {
@@ -15,7 +15,8 @@ function holdingTxnRows() {
       type: String(d[3] || ""), quantity: toFloat(d[4]), price: toFloat(d[5]), amount: toFloat(d[6]),
       fee: toFloat(d[7]), account: String(d[8] || "").trim(), note: String(d[9] || ""), linkedId: String(d[10] || ""),
       origAmount: toFloat(d[11]), currency: String(d[12] || "").toUpperCase(), feeOrig: toFloat(d[13]), taxOrig: toFloat(d[14]),
-      lockUntil: formatDate(d[15]), switchId: String(d[16] || ""), switchValue: toFloat(d[17]) };
+      lockUntil: formatDate(d[15]), switchId: String(d[16] || ""), switchValue: toFloat(d[17]),
+      contributor: String(d[18] || "").trim().toLowerCase() === "employer" ? "employer" : "you" };
   });
 }
 
@@ -128,6 +129,7 @@ function holdingsData() {
     var trades = mine.filter(function(t){ return t.type !== "dividend"; });
     h.firstDate = trades.length ? trades[0].date : ""; h.lastDate = trades.length ? trades[trades.length - 1].date : "";
     h.inCurrency = holdingInCurrency(h, mine, fx);
+    if (h.kind === "pvd") pvdValue(h, mine);       // value from the statement balance (src/21_pvd.gs)
     totals.value += h.value; totals.cost += h.cost; totals.unrealized += h.unrealized;
     totals.realized += h.realized; totals.dividends += h.dividends;
     totals[h.group === "investment" ? "investments" : "assets"] += h.value;
@@ -247,6 +249,9 @@ function addHoldingTxn(p) {
   var data = holdingsData(), h = null;
   data.holdings.forEach(function(x){ if (x.id === holdingId) h = x; });
   if (!h) return staleResponse();
+  var isPvd = h.kind === "pvd";
+  if (isPvd && type !== "buy") return jsonResponse({ ok: false, error: "A provident fund only takes contributions here" });
+  if (isPvd) { p.quantity = p.amount; p.price = ""; p.fee = 0; p.lockUntil = ""; p.lockRule = ""; }   // Quantity = baht put in
   var qty = toFloat(p.quantity), price = toFloat(p.price), amount = round2(toFloat(p.amount) || qty * price), fee = round2(toFloat(p.fee));
   var date = p.date || todayStr(), account = String(p.account || "").trim();
   if (amount <= 0) return jsonResponse({ ok: false, error: "Enter an amount" });
@@ -294,6 +299,11 @@ function addHoldingTxn(p) {
     ensureHeaders(sh, 12, ["OrigAmount", "Currency", "FeeOrig", "TaxOrig", "LockUntil"]);
     sh.getRange(r, 16).setNumberFormat("@");
     sh.getRange(r, 16).setValue(lockUntil);
+  }
+  // Provident fund: who paid this contribution, in the last column (after SwitchValue)
+  if (isPvd) {
+    ensureHeaders(sh, 12, ["OrigAmount", "Currency", "FeeOrig", "TaxOrig", "LockUntil", "SwitchId", "SwitchValue", "Contributor"]);
+    sh.getRange(r, 19).setValue(String(p.contributor || "") === "employer" ? "employer" : "you");
   }
   // latest trade price becomes the current price, unless a newer price was set by hand
   if (price && type !== "dividend" && (!h.priceDate || date >= h.priceDate)) {
