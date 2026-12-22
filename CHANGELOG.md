@@ -3,6 +3,7 @@
 One line per change the user would notice. Newest first.
 
 ## 2026-12-22
+- Laptop layout: on a wide screen (900 px and up) the content is up to 1120 px wide, the four totals sit in one row, your brokers are beside the holdings, and a holding, the forms and the Portfolio open as windows in the middle. On a phone nothing changes.
 - The way into **📊 Portfolio** (allocation, returns, dividends, trading, retirement) is now at the top of the home screen, right under the totals, instead of a big button at the bottom of the holdings list.
 
 ## 2026-12-21

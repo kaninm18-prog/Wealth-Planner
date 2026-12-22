@@ -700,3 +700,27 @@ main { flex:1; padding:12px 16px calc(var(--nav-h) + 12px); max-width:500px; mar
 .rt-sc-n { flex:1 1 150px; font-weight:600; font-size:0.85rem; color:var(--text); overflow-wrap:anywhere; }
 .rt-sc .btn { width:auto; }
 #rt-compare .rt-table td:first-child { min-width:112px; }
+
+/* ══ Laptop and wider (≥ 900px): more room for the same app. Nothing above this line changes, so the phone
+   layout stays exactly as it is (same approach as Money Tracker). ══ */
+@media (min-width: 900px) {
+  :root { --wide-max: 1120px; --wide-pad: max(24px, calc((100% - var(--wide-max)) / 2 + 24px)); }
+  /* the header's title and button line up with the content instead of the window's edges */
+  .header { padding-left: var(--wide-pad); padding-right: var(--wide-pad); }
+  /* home: the totals across the top, then the holdings with the brokers beside them */
+  main { max-width: var(--wide-max); padding: 16px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-rows: auto auto auto 1fr; column-gap: 24px; align-items: start; }
+  main > :not(#holdings-section):not(#brokers-section) { grid-column: 1 / -1; }
+  #holdings-section { grid-column: 1; grid-row: 4; min-width: 0; }
+  #brokers-section { grid-column: 2; grid-row: 4; position: sticky; top: 16px; min-width: 0; }
+  #home-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* forms and pop-ups: a window in the middle instead of a sheet sliding up from the bottom */
+  .modal-overlay { align-items: center; }
+  .modal { max-width: 560px; max-height: 88vh; border-radius: var(--radius); animation: popIn .18s ease; }
+  .modal-handle { display: none; }
+  /* the Portfolio: a window too, top-anchored because it can be taller than the window; still 500 px wide, so
+     its charts (drawn at a fixed size) look as they do on a phone */
+  .annual-modal-overlay { padding: 4vh 0; }
+  .annual-modal { min-height: 0; border-radius: var(--radius); padding-bottom: 24px; }
+}
+@keyframes popIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
