@@ -7,6 +7,7 @@
 var HOLD_KINDS = [
   ['gold','🥇','Gold','investment','baht-weight'], ['stock','📈','Stock','investment','shares'], ['etf','📊','ETF','investment','units'],
   ['fund','🏦','Mutual fund','investment','units'], ['crypto','🪙','Crypto','investment','coins'], ['bond','📜','Bond','investment','units'],
+  ['pvd','🏢','Provident fund','investment','baht'],
   ['property','🏠','Property','asset',''], ['vehicle','🚗','Vehicle','asset',''], ['electronics','💻','Electronics','asset',''], ['other','📦','Other asset','asset','']
 ];
 var TRADE_CURS = ['THB','USD','EUR','GBP','JPY','SGD','HKD','CNY','AUD'];
@@ -114,7 +115,7 @@ function toggleHoldGroup(i) {
 // One holding's card. `it` is its part in the group (js/grouping.js): by broker, only what that broker holds.
 function holdCardHtml(it) {
   var h = it.h, k = kindInfo(h.kind), inv = h.group === 'investment';
-  var sub = inv
+  var sub = h.kind === 'pvd' ? pvdCardSub(h) : inv
     ? fmtQty(it.qty) + (h.unit ? ' ' + recEsc(h.unit) : '') + (it.split ? ' of ' + fmtQty(h.quantity) : '') +
       (h.avgCost ? ' · avg ' + fmtMoney(h.avgCost) : '') + (!isPlaceholderPrice(h) && unitPriceHtml(h) ? ' · ' + unitPriceHtml(h) : '')
     : k[2] + (h.priceDate ? ' · valued ' + fmtDate(h.priceDate) : '');
@@ -122,7 +123,7 @@ function holdCardHtml(it) {
     '<div class="hold-icon">' + k[1] + '</div>' +
     '<div style="min-width:0"><div class="hold-name">' + recEsc(h.name) + (h.symbol ? ' <span class="hold-sub">' + recEsc(h.symbol) + '</span>' : '') + '</div>' +
     '<div class="hold-sub">' + sub + (isPlaceholderPrice(h) ? ' · <span class="price-ph">purchase price</span>'
-      : h.autoPrice ? ' · <span class="live-badge">live</span>' : (!h.priced && inv ? ' · no price yet' : '')) + '</div></div>' +
+      : h.autoPrice ? ' · <span class="live-badge">live</span>' : (!h.priced && inv && h.kind !== 'pvd' ? ' · no price yet' : '')) + '</div></div>' +
     '<div><div class="hold-val">' + fmtMoney(it.value) + '</div><div class="hold-pl">' + plHtml(it.value - it.cost, it.cost) + '</div></div></div>';
 }
 
@@ -144,7 +145,7 @@ function renderHoldings() {
       }).join('') + '</div></div>';
     groups.forEach(function(g, i) {
       var shut = !!holdCollapsed[g.key], kind = g.key.indexOf('type:') === 0 ? g.key.slice(5) : '';
-      var icon = kind ? kindInfo(kind)[1] : (g.key === 'broker:' ? '📦' : '🏦');
+      var icon = kind ? kindInfo(kind)[1] : (g.key === 'broker:' ? '📦' : g.key === 'broker:' + GROUP_PVD ? '🏢' : '🏦');
       html += '<div class="hold-group' + (shut ? ' shut' : '') + '" data-key="' + escAttr(g.key) + '">' +
         '<button type="button" class="hold-group-head" aria-expanded="' + !shut + '" onclick="toggleHoldGroup(' + i + ')">' +
           '<span class="hold-group-name"><span class="hold-group-chev" aria-hidden="true">▾</span>' + icon + ' ' + recEsc(g.label) +
@@ -219,6 +220,15 @@ function openHolding(id) {
   closeModal('trade-modal');
   var k = kindInfo(h.kind), asset = h.group === 'asset';
   document.getElementById('hd-title').innerHTML = k[1] + ' ' + recEsc(h.name) + (h.symbol ? ' <span class="hold-sub">' + recEsc(h.symbol) + '</span>' : '');
+  if (h.kind === 'pvd') {                  // provident fund: its own screen (js/pvd.js)
+    document.getElementById('hd-body').innerHTML = pvdDetailHtml(h);
+    document.getElementById('hd-actions').innerHTML = '<button class="btn btn-primary btn-sm" onclick="openPvd(\'' + escQ(id) + '\')">+ Contribution</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="toggleHoldingEdit()">Edit</button>';
+    document.getElementById('hd-edit').style.display = 'none';
+    document.getElementById('hd-history').innerHTML = h.txns.length ? h.txns.map(pvdTxnHtml).join('') : '<div class="hold-sub">No contributions yet.</div>';
+    openModal('holding-modal');
+    return;
+  }
   var stats = asset ? [
       ['Current value', fmtMoney(h.value), h.priceDate ? 'as of ' + fmtDateY(h.priceDate) : 'purchase price'],
       ['Paid', fmtMoney(h.cost), ''],
@@ -482,6 +492,7 @@ function setTradeType(t) {
 function tradeFormUpdate() {
   var id = document.getElementById('tr-holding').value, h = id ? holdingById(id) : null;
   var isNew = !h, kind = h ? h.kind : document.getElementById('tr-kind').value, asset = isAssetKind(kind);
+  if (isNew && kind === 'pvd') { document.getElementById('tr-kind').value = 'gold'; openPvd(null); return; }   // its own form
   if (isNew && tradeType !== 'buy') tradeType = 'buy';
   if (asset && tradeType === 'dividend') tradeType = 'buy';
   ['buy','sell','dividend'].forEach(function(x){ document.getElementById('tr-tab-' + x).classList.toggle('active', x === tradeType); });

@@ -2,11 +2,12 @@
 // The maths is in js/retire.js (RetireCalc). Named scenarios are saved in the sheet (RetirementScenarios tab);
 // the inputs being edited are kept in memory only and emptied on lock (clearAppData).
 // "Invested assets" is either the app's own total (investments + broker cash; things like a car or bags are not
-// counted) or a number typed in. A planning estimate, not advice: it shows what the inputs lead to.
+// counted, nor the provident fund) or a number typed in. "Provident fund" is the app's provident fund (js/pvd.js),
+// once there is one, or a number typed in. A planning estimate, not advice: it shows what the inputs lead to.
 // Loaded as a plain <script>: functions are global so onclick="..." handlers work.
 
 var RT_DEF = { age: 35, retireAge: 60, lifeAge: 90, spend: 50000, income: 0, inflation: 3, assets: 0, pf: 1200000,
-  saving: 0, saveUp: 0, retPre: 6, retPost: 4, assetsFromApp: true };
+  saving: 0, saveUp: 0, retPre: 6, retPost: 4, assetsFromApp: true, pfFromApp: true };
 var RT_FIELDS = [
   ['You', [['age', 'Age now', '', 'yrs'], ['retireAge', 'Retire at', '', 'yrs'], ['lifeAge', 'Plan until age', 'How long the money must last', 'yrs']]],
   ['Spending in retirement', [['spend', 'Monthly spending', "In today's baht", '฿'], ['income', 'Other monthly income', "Pension, rent, in today's baht", '฿'],
@@ -24,12 +25,14 @@ var retireSaving = false;
 function setRetirement(list) { retireScenarios = Array.isArray(list) ? list : null; }
 function clearRetirement() { retireScenarios = null; retireIn = null; retirePick = null; retireCmp = {}; retireSaving = false; }
 
-// Investments + broker cash: what could pay for retirement (assets such as a car or bags are left out)
-function appInvestTotal() { return Math.round((holdingTotals.investments || 0) + brokerCashThb()); }
+// Investments + broker cash: what could pay for retirement (assets such as a car or bags are left out). The provident
+// fund has its own input, so it is taken out here (else it would count twice).
+function appInvestTotal() { return Math.round((holdingTotals.investments || 0) + brokerCashThb() - pvdTotal()); }
+function rtPfFromApp(o) { return !!o.pfFromApp && pvdHoldings().length > 0; }
 function rtCopy(o) { var x = {}; Object.keys(o).forEach(function(k){ x[k] = o[k]; }); return x; }
 function rtWithDefaults(o) { var x = rtCopy(RT_DEF); Object.keys(o || {}).forEach(function(k){ x[k] = o[k]; }); return x; }
 // The inputs for the maths: "from the app" takes today's total
-function rtValues(o) { var x = rtCopy(o); if (x.assetsFromApp) x.assets = appInvestTotal(); return x; }
+function rtValues(o) { var x = rtCopy(o); if (x.assetsFromApp) x.assets = appInvestTotal(); if (rtPfFromApp(x)) x.pf = pvdTotal(); return x; }
 
 function rtBaht(n, step) {
   if (!isFinite(n)) return '–';
@@ -60,12 +63,15 @@ function retirementHtml() {
   return html;
 }
 function rtFieldHtml(f) {
-  var k = f[0], unit = f[3], v = retireIn[k], fromApp = k === 'assets' && retireIn.assetsFromApp;
-  var inp = '<input type="number" class="form-control" id="rt-' + k + '" inputmode="decimal" step="any" value="' + (fromApp ? appInvestTotal() : (isFinite(v) ? v : '')) + '"' +
+  var k = f[0], unit = f[3], v = retireIn[k], fromApp = (k === 'assets' && retireIn.assetsFromApp) || (k === 'pf' && rtPfFromApp(retireIn));
+  var appV = k === 'pf' ? pvdTotal() : appInvestTotal();
+  var inp = '<input type="number" class="form-control" id="rt-' + k + '" inputmode="decimal" step="any" value="' + (fromApp ? appV : (isFinite(v) ? v : '')) + '"' +
     (fromApp ? ' disabled' : '') + ' oninput="rtInput(\'' + k + '\', this.value)">';
   var hint = f[2];
   if (k === 'assets') hint = '<label class="rt-chk"><input type="checkbox" id="rt-fromapp"' + (fromApp ? ' checked' : '') + ' onchange="rtFromApp(this.checked)"> Use my Wealth Planner total</label>' +
     '<span>' + (fromApp ? 'Investments + broker cash, at today\'s prices' : 'Typed by you') + '</span>';
+  if (k === 'pf' && pvdHoldings().length) hint = '<label class="rt-chk"><input type="checkbox" id="rt-pffromapp"' + (fromApp ? ' checked' : '') + ' onchange="rtPfApp(this.checked)"> Use my provident fund here</label>' +
+    '<span>' + (fromApp ? 'Its latest balance' : 'Typed by you') + '</span>';
   return '<div class="form-group rt-field"><label class="form-label" for="rt-' + k + '">' + f[1] + '</label>' +
     '<div class="rt-in">' + (unit === '฿' ? '<i>฿</i>' : '') + inp + (unit !== '฿' ? '<i>' + unit + '</i>' : '') + '</div>' +
     (hint ? '<div class="rt-hint">' + hint + '</div>' : '') + '</div>';
@@ -75,6 +81,11 @@ function rtFromApp(on) {
   // switching to typed starts from today's total, so the number doesn't jump
   if (!on && retireIn.assetsFromApp) retireIn.assets = appInvestTotal();
   retireIn.assetsFromApp = on;
+  renderPortfolio();
+}
+function rtPfApp(on) {
+  if (!on && rtPfFromApp(retireIn)) retireIn.pf = pvdTotal();
+  retireIn.pfFromApp = on;
   renderPortfolio();
 }
 function rtReset() { retireIn = rtCopy(RT_DEF); retirePick = null; renderPortfolio(); }
@@ -216,6 +227,7 @@ function rtSave() {
   var box = document.getElementById('rt-name'), name = box.value.trim() || 'Retire at ' + o.retireAge;
   var inputs = rtCopy(o);
   if (inputs.assetsFromApp) delete inputs.assets;      // follows the app's total when loaded later
+  if (rtPfFromApp(inputs)) delete inputs.pf; else inputs.pfFromApp = false;
   retireSaving = true; rtScenariosRender();
   api({ action: 'saveRetirementScenario', id: newClientId('R'), name: name, inputs: inputs }).then(function(res) {
     retireSaving = false;

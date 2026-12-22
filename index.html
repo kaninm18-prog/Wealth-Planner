@@ -120,6 +120,27 @@
   </div>
 </div>
 
+<!-- ══ Provident fund contribution Modal (js/pvd.js) ══ -->
+<div class="modal-overlay" id="pvd-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="pvd-title">Provident fund</div>
+    <div class="form-group" id="pvd-name-group"><label class="form-label">Name</label>
+      <input type="text" class="form-control" id="pvd-name" placeholder="e.g. Company provident fund" autocomplete="off"></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:1"><label class="form-label" id="pvd-you-l">You put in (฿)</label>
+        <input type="number" class="form-control" id="pvd-you" inputmode="decimal" step="any"></div>
+      <div class="form-group" style="flex:1"><label class="form-label" id="pvd-emp-l">Employer put in (฿)</label>
+        <input type="number" class="form-control" id="pvd-employer" inputmode="decimal" step="any"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Date</label><input type="date" class="form-control" id="pvd-date"></div>
+    <div class="form-group"><label class="form-label">Note (optional)</label><input type="text" class="form-control" id="pvd-note" autocomplete="off"></div>
+    <div class="hold-sub" id="pvd-hint" style="margin-bottom:10px"></div>
+    <button class="btn btn-primary" id="pvd-save" onclick="savePvd()">Save</button>
+    <button class="btn btn-ghost" style="margin-top:8px" onclick="closeModal('pvd-modal')">Cancel</button>
+  </div>
+</div>
+
 <!-- ══ Buy / Sell / Dividend Modal ══ -->
 <div class="modal-overlay" id="trade-modal">
   <div class="modal">
@@ -384,6 +405,7 @@
 <script src="js/lockscreen.js"></script>
 <script src="js/grouping.js"></script>
 <script src="js/holdings.js"></script>
+<script src="js/pvd.js"></script>
 <script src="js/portfolio.js"></script>
 <script src="js/retire.js"></script>
 <script src="js/retirement.js"></script>

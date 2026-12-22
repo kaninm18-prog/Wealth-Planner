@@ -3,6 +3,7 @@
 One line per change the user would notice. Newest first.
 
 ## 2026-12-22
+- New: **provident fund**. Add it from + Add asset / investment → 🏢 Provident fund, starting with the totals you and your employer have put in so far (from your statement). Then add each month's contributions (filled in with last month's amounts) and type the balance from each new statement. It shows under its own heading, with what you put in this year for tax. The Retirement tab uses its balance for "Provident fund" and no longer counts it in "Invested assets" too.
 - Laptop layout: on a wide screen (900 px and up) the content is up to 1120 px wide, the four totals sit in one row, your brokers are beside the holdings, and a holding, the forms and the Portfolio open as windows in the middle. On a phone nothing changes.
 - The way into **📊 Portfolio** (allocation, returns, dividends, trading, retirement) is now at the top of the home screen, right under the totals, instead of a big button at the bottom of the holdings list.
 

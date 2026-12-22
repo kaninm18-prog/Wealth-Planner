@@ -5,9 +5,10 @@
 // Loaded as a plain <script> (not a module): functions are global.
 
 // Type groups, in this order (the kinds are HOLDING_KINDS in src/10_holdings.gs; an unknown kind counts as "other").
-var GROUP_KINDS = [['stock','Stocks'], ['etf','ETFs'], ['fund','Mutual funds'], ['gold','Gold'], ['crypto','Crypto'], ['bond','Bonds'],
+var GROUP_KINDS = [['stock','Stocks'], ['etf','ETFs'], ['fund','Mutual funds'], ['gold','Gold'], ['crypto','Crypto'], ['bond','Bonds'], ['pvd','Provident fund'],
   ['property','Property'], ['vehicle','Vehicles'], ['electronics','Electronics'], ['other','Other assets']];
 var GROUP_OTHER = 'Other assets';           // by broker: things with no broker (the backend's OTHER_ASSETS row)
+var GROUP_PVD = 'Provident fund';           // by broker: the provident fund's own row (the backend's PVD_ACCOUNT)
 
 // A holding that is still held (or was added with no entries yet) belongs on the list; closed ones don't.
 function holdingIsOpen(h) { return h.quantity > 0 || !(h.txns && h.txns.length); }
@@ -52,6 +53,7 @@ function brokerSplits(open, brokers) {
   if (brokers && brokers.brokers) {
     brokers.brokers.forEach(function(b){ (b.positions || []).forEach(function(p){ if (ids[p.id]) put(p.id, b.name, p.quantity); }); });
     ((brokers.other && brokers.other.positions) || []).forEach(function(p){ if (ids[p.id]) put(p.id, '', p.quantity); });
+    ((brokers.pvd && brokers.pvd.positions) || []).forEach(function(p){ if (ids[p.id]) put(p.id, GROUP_PVD, p.quantity); });
   } else {
     open.forEach(function(h) {
       var q = {};
