@@ -42,7 +42,7 @@ New buys/sales/dividends, trades and fund switches made offline are queued and s
   Keep the front end working on older phones (no syntax newer than what's already used).
 - PIN lock: never write the token or anything read from the sheet to `localStorage` in plain text (encrypt it with `lockKey`
   like `lockSaveRates`, or keep it in memory only). Every new variable or part of the page that holds such data must be
-  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js`, `screens.check.js` and `faceid.check.js`; need Playwright). CI runs them on every push and PR.
+  emptied in `clearAppData()` (`js/core.js`), which runs on lock. Browser checks: `npm run check:browser` (`tests/browser/lock.check.js`, `screens.check.js`, `faceid.check.js` and `layout.check.js` (phone and laptop sizes); need Playwright). CI runs them on every push and PR.
 - Helpers in `src/01_helpers.gs` match Money Tracker's, so code can be ported unchanged.
 - New back-end action: add a `case` in `route()` + the function in the right feature file + a test.
 - New tab: add it to `SHEET` and its headers to `HEADERS` in `src/00_config.gs`; if it has an `Id` column, set `ID_COL`.
