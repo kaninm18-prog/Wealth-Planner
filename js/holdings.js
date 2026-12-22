@@ -126,6 +126,10 @@ function holdCardHtml(it) {
     '<div><div class="hold-val">' + fmtMoney(it.value) + '</div><div class="hold-pl">' + plHtml(it.value - it.cost, it.cost) + '</div></div></div>';
 }
 
+function pfEntryHtml(tab, title, sub) {
+  return '<button type="button" class="pf-entry" onclick="openPortfolio(' + (tab ? '\'' + tab + '\'' : '') + ')"><span class="pf-entry-txt"><span class="pf-entry-t">' + title + '</span>' +
+    (sub ? '<span class="pf-entry-s">' + sub + '</span>' : '') + '</span><span class="pf-entry-go" aria-hidden="true">›</span></button>';
+}
 function renderHoldings() {
   var el = document.getElementById('holdings-section');
   if (!el || !loaded) return;
@@ -168,9 +172,11 @@ function renderHoldings() {
       (priceInfo && priceInfo.daily ? ' · daily at ' + recEsc(priceInfo.daily === true ? '7am' : priceInfo.daily) : '') + '</span><button class="btn btn-ghost btn-sm" id="price-btn" onclick="refreshPricesNow()">↻ Refresh prices</button></div>' + html;
   }
   if (!html) html = '<div class="acc-page-section-header">📈 Assets & Investments</div><div class="hold-sub" style="padding:4px 2px 10px">Track gold, stocks, funds, property or a car here. Buying them moves money out of a broker\'s cash but is not counted as spending.</div>';
+  // The way into the Portfolio screen sits at the top, under the totals: it opens another screen, so it isn't
+  // mixed in with the list's own buttons at the bottom.
   if (holdings.some(function(h){ return h.group === 'investment'; }) || (journalOn && ((trades && trades.length) || portfolioMeta.tradeCount)))
-    html += '<button class="btn btn-primary hold-add" style="margin-bottom:8px" onclick="openPortfolio()">📊 Portfolio — allocation, returns, dividends' + (journalOn ? ', trading' : '') + '</button>';
-  else if (journalOn) html += '<button class="btn btn-ghost hold-add" style="margin-bottom:8px" onclick="openPortfolio(\'trading\')">🥇 Trading journal</button>';
+    html = pfEntryHtml('', '📊 Portfolio', 'allocation · returns · dividends' + (journalOn ? ' · trading' : '') + ' · retirement') + html;
+  else if (journalOn) html = pfEntryHtml('trading', '🥇 Trading journal', '') + html;
   html += '<button class="btn btn-ghost hold-add" onclick="openTrade(\'buy\')">+ Add asset / investment</button>';
   el.innerHTML = html;
 }
