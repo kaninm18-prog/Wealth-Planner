@@ -60,3 +60,14 @@ test('rate, maturity and bank can be changed; bad values are refused; other kind
   const p = b.holding('PTT');
   assert.equal(p.interestRate, 0); assert.equal(p.maturityDate, ''); near(p.value, 300);
 });
+
+test('a deposit next to a provident fund: each keeps its own value and its own export row', () => {
+  const b = setup();
+  b.add();
+  assert.ok(b.api({ action: 'addHoldingTxn', type: 'buy', amount: 5000, date: '2026-12-01', contributor: 'employer', holding: { name: 'My fund', kind: 'pvd', unit: 'baht' } }).ok);
+  const dep = b.holding('KBank 12m'), pvd = b.holding('My fund'), br = b.api({ action: 'getBrokers' });
+  near(dep.value, 100000 * (1 + 0.02 * 183 / 365)); near(pvd.value, 5000);
+  near(b.api({ action: 'getHoldings' }).totals.investments, dep.value + 5000);
+  near(br.other.value, dep.value, 'the deposit is in Other assets, the fund is not');
+  near(br.pvd.value, 5000); near(br.check.diff, 0);
+});

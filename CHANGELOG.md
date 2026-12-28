@@ -2,8 +2,15 @@
 
 One line per change the user would notice. Newest first.
 
-## 2026-12-21
+## 2026-12-28
 - New type **Fixed deposit**: enter the amount, interest rate, maturity date and bank. Its value grows with the interest day by day (simple interest, before the 15% tax) and stops at maturity; withdraw it with **Withdraw** and the interest becomes realised profit. Deposits count in your total, show as their own **Deposits** class in Allocation, and are part of the Retirement tab's invested assets. Needs the backend redeployed (it deploys from `main` automatically).
+
+## 2026-12-22
+- New: **provident fund**. Add it from + Add asset / investment → 🏢 Provident fund, starting with the totals you and your employer have put in so far (from your statement). Then add each month's contributions (filled in with last month's amounts) and type the balance from each new statement. It shows under its own heading, with what you put in this year for tax. The Retirement tab uses its balance for "Provident fund" and no longer counts it in "Invested assets" too.
+- Laptop layout: on a wide screen (900 px and up) the content is up to 1120 px wide, the four totals sit in one row, your brokers are beside the holdings, and a holding, the forms and the Portfolio open as windows in the middle. On a phone nothing changes.
+- The way into **📊 Portfolio** (allocation, returns, dividends, trading, retirement) is now at the top of the home screen, right under the totals, instead of a big button at the bottom of the holdings list.
+
+## 2026-12-21
 - New **Portfolio → Retirement** tab: will your money last? Enter your ages, spending, inflation, returns, savings and provident fund to see the target at retirement, what you'll have, the gap, the monthly saving that closes it and when the money would run out, with a chart of your money by age, a "Saving each year" chart (tap a bar), a what-if table and named scenarios you can save and compare side by side. Invested assets can follow your Wealth Planner total (investments + broker cash) or be typed in. Scenarios are kept in your sheet (new tab RetirementScenarios), so they are on every device. Needs the backend redeployed (it deploys from `main` automatically).
 
 ## 2026-12-18

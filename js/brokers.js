@@ -51,6 +51,7 @@ function renderBrokers() {
   var o = brokerData.other;
   if (o && o.positions && o.positions.length)
     html += '<div class="hold-total"><span>Other assets (no broker)</span><span><b>' + fmtMoney(o.value) + '</b></span></div>';
+  if (brokerData.pvd) html += '<div class="hold-total"><span>🏢 Provident fund</span><span><b>' + fmtMoney(brokerData.pvd.value) + '</b></span></div>';
   html += '<button class="btn btn-ghost hold-add" onclick="openBroker()">+ Add broker</button>';
   el.innerHTML = html;
 }

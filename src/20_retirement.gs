@@ -1,7 +1,7 @@
 // ── RETIREMENT PLANNER: saved scenarios ──────────────────────
 // The planner's maths runs in the app (js/retire.js); the sheet only keeps named sets of inputs so they are on
 // every device. Inputs are stored as JSON text, limited to the planner's own fields (numbers, plus how
-// "invested assets" is set: from the app's total or typed).
+// "invested assets" and the provident fund are set: from the app or typed).
 var RETIRE_FIELDS = ["age", "retireAge", "lifeAge", "spend", "income", "inflation", "assets", "pf", "saving", "saveUp", "retPre", "retPost"];
 
 function retireInputs(raw) {
@@ -11,6 +11,7 @@ function retireInputs(raw) {
     if (isFinite(v)) o[k] = v;
   });
   o.assetsFromApp = src.assetsFromApp === true || src.assetsFromApp === "true";
+  o.pfFromApp = src.pfFromApp === true || src.pfFromApp === "true";        // older scenarios: typed
   return o;
 }
 

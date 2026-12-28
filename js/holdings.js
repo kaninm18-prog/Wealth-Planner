@@ -8,6 +8,7 @@ var HOLD_KINDS = [
   ['gold','🥇','Gold','investment','baht-weight'], ['stock','📈','Stock','investment','shares'], ['etf','📊','ETF','investment','units'],
   ['fund','🏦','Mutual fund','investment','units'], ['crypto','🪙','Crypto','investment','coins'], ['bond','📜','Bond','investment','units'],
   ['deposit','💰','Fixed deposit','investment','฿'],
+  ['pvd','🏢','Provident fund','investment','baht'],
   ['property','🏠','Property','asset',''], ['vehicle','🚗','Vehicle','asset',''], ['electronics','💻','Electronics','asset',''], ['other','📦','Other asset','asset','']
 ];
 var TRADE_CURS = ['THB','USD','EUR','GBP','JPY','SGD','HKD','CNY','AUD'];
@@ -120,7 +121,7 @@ function depositSub(h) {
 }
 function holdCardHtml(it) {
   var h = it.h, k = kindInfo(h.kind), inv = h.group === 'investment';
-  var sub = h.kind === 'deposit' ? depositSub(h) : inv
+  var sub = h.kind === 'pvd' ? pvdCardSub(h) : h.kind === 'deposit' ? depositSub(h) : inv
     ? fmtQty(it.qty) + (h.unit ? ' ' + recEsc(h.unit) : '') + (it.split ? ' of ' + fmtQty(h.quantity) : '') +
       (h.avgCost ? ' · avg ' + fmtMoney(h.avgCost) : '') + (!isPlaceholderPrice(h) && unitPriceHtml(h) ? ' · ' + unitPriceHtml(h) : '')
     : k[2] + (h.priceDate ? ' · valued ' + fmtDate(h.priceDate) : '');
@@ -128,10 +129,14 @@ function holdCardHtml(it) {
     '<div class="hold-icon">' + k[1] + '</div>' +
     '<div style="min-width:0"><div class="hold-name">' + recEsc(h.name) + (h.symbol ? ' <span class="hold-sub">' + recEsc(h.symbol) + '</span>' : '') + '</div>' +
     '<div class="hold-sub">' + sub + (isPlaceholderPrice(h) ? ' · <span class="price-ph">purchase price</span>'
-      : h.autoPrice ? ' · <span class="live-badge">live</span>' : (!h.priced && inv && h.kind !== 'deposit' ? ' · no price yet' : '')) + '</div></div>' +
+      : h.autoPrice ? ' · <span class="live-badge">live</span>' : (!h.priced && inv && h.kind !== 'pvd' && h.kind !== 'deposit' ? ' · no price yet' : '')) + '</div></div>' +
     '<div><div class="hold-val">' + fmtMoney(it.value) + '</div><div class="hold-pl">' + plHtml(it.value - it.cost, it.cost) + '</div></div></div>';
 }
 
+function pfEntryHtml(tab, title, sub) {
+  return '<button type="button" class="pf-entry" onclick="openPortfolio(' + (tab ? '\'' + tab + '\'' : '') + ')"><span class="pf-entry-txt"><span class="pf-entry-t">' + title + '</span>' +
+    (sub ? '<span class="pf-entry-s">' + sub + '</span>' : '') + '</span><span class="pf-entry-go" aria-hidden="true">›</span></button>';
+}
 function renderHoldings() {
   var el = document.getElementById('holdings-section');
   if (!el || !loaded) return;
@@ -146,7 +151,7 @@ function renderHoldings() {
       }).join('') + '</div></div>';
     groups.forEach(function(g, i) {
       var shut = !!holdCollapsed[g.key], kind = g.key.indexOf('type:') === 0 ? g.key.slice(5) : '';
-      var icon = kind ? kindInfo(kind)[1] : (g.key === 'broker:' ? '📦' : '🏦');
+      var icon = kind ? kindInfo(kind)[1] : (g.key === 'broker:' ? '📦' : g.key === 'broker:' + GROUP_PVD ? '🏢' : '🏦');
       html += '<div class="hold-group' + (shut ? ' shut' : '') + '" data-key="' + escAttr(g.key) + '">' +
         '<button type="button" class="hold-group-head" aria-expanded="' + !shut + '" onclick="toggleHoldGroup(' + i + ')">' +
           '<span class="hold-group-name"><span class="hold-group-chev" aria-hidden="true">▾</span>' + icon + ' ' + recEsc(g.label) +
@@ -174,9 +179,11 @@ function renderHoldings() {
       (priceInfo && priceInfo.daily ? ' · daily at ' + recEsc(priceInfo.daily === true ? '7am' : priceInfo.daily) : '') + '</span><button class="btn btn-ghost btn-sm" id="price-btn" onclick="refreshPricesNow()">↻ Refresh prices</button></div>' + html;
   }
   if (!html) html = '<div class="acc-page-section-header">📈 Assets & Investments</div><div class="hold-sub" style="padding:4px 2px 10px">Track gold, stocks, funds, property or a car here. Buying them moves money out of a broker\'s cash but is not counted as spending.</div>';
+  // The way into the Portfolio screen sits at the top, under the totals: it opens another screen, so it isn't
+  // mixed in with the list's own buttons at the bottom.
   if (holdings.some(function(h){ return h.group === 'investment'; }) || (journalOn && ((trades && trades.length) || portfolioMeta.tradeCount)))
-    html += '<button class="btn btn-primary hold-add" style="margin-bottom:8px" onclick="openPortfolio()">📊 Portfolio — allocation, returns, dividends' + (journalOn ? ', trading' : '') + '</button>';
-  else if (journalOn) html += '<button class="btn btn-ghost hold-add" style="margin-bottom:8px" onclick="openPortfolio(\'trading\')">🥇 Trading journal</button>';
+    html = pfEntryHtml('', '📊 Portfolio', 'allocation · returns · dividends' + (journalOn ? ' · trading' : '') + ' · retirement') + html;
+  else if (journalOn) html = pfEntryHtml('trading', '🥇 Trading journal', '') + html;
   html += '<button class="btn btn-ghost hold-add" onclick="openTrade(\'buy\')">+ Add asset / investment</button>';
   el.innerHTML = html;
 }
@@ -219,6 +226,15 @@ function openHolding(id) {
   closeModal('trade-modal');
   var k = kindInfo(h.kind), asset = h.group === 'asset', dep = h.kind === 'deposit';
   document.getElementById('hd-title').innerHTML = k[1] + ' ' + recEsc(h.name) + (h.symbol ? ' <span class="hold-sub">' + recEsc(h.symbol) + '</span>' : '');
+  if (h.kind === 'pvd') {                  // provident fund: its own screen (js/pvd.js)
+    document.getElementById('hd-body').innerHTML = pvdDetailHtml(h);
+    document.getElementById('hd-actions').innerHTML = '<button class="btn btn-primary btn-sm" onclick="openPvd(\'' + escQ(id) + '\')">+ Contribution</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="toggleHoldingEdit()">Edit</button>';
+    document.getElementById('hd-edit').style.display = 'none';
+    document.getElementById('hd-history').innerHTML = h.txns.length ? h.txns.map(pvdTxnHtml).join('') : '<div class="hold-sub">No contributions yet.</div>';
+    openModal('holding-modal');
+    return;
+  }
   var stats = dep ? [
       ['Deposited', fmtMoney(h.cost), h.depositStart ? 'since ' + fmtDateY(h.depositStart) : ''],
       ['Value today', fmtMoney(h.value), plHtml(h.unrealized, 0) + ' interest so far'],
@@ -497,6 +513,7 @@ function setTradeType(t) {
 function tradeFormUpdate() {
   var id = document.getElementById('tr-holding').value, h = id ? holdingById(id) : null;
   var isNew = !h, kind = h ? h.kind : document.getElementById('tr-kind').value, asset = isAssetKind(kind);
+  if (isNew && kind === 'pvd') { document.getElementById('tr-kind').value = 'gold'; openPvd(null); return; }   // its own form
   if (isNew && tradeType !== 'buy') tradeType = 'buy';
   if (asset && tradeType === 'dividend') tradeType = 'buy';
   ['buy','sell','dividend'].forEach(function(x){ document.getElementById('tr-tab-' + x).classList.toggle('active', x === tradeType); });

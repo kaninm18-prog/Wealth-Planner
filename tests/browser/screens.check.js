@@ -118,6 +118,19 @@ const bootstrap = {
 
   for (const theme of ['light', 'dark']) {
     const { ctx, page } = await open(theme);
+    await check(theme + ': the Portfolio entry is at the top, under the totals (not mixed in with the list\'s buttons)', async () => {
+      const first = await page.$eval('#holdings-section', el => el.firstElementChild.className);
+      assert.equal(first, 'pf-entry', 'first thing under the totals');
+      assert.match(await page.textContent('.pf-entry'), /Portfolio.*allocation · returns · dividends · trading · retirement/);
+      assert.equal(await page.locator('#holdings-section .btn-primary', { hasText: 'Portfolio' }).count(), 0, 'no big button at the bottom any more');
+      const box = await page.locator('.pf-entry').boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 390, 'fits the screen');
+      await page.click('.pf-entry');
+      await page.waitForFunction(() => document.getElementById('portfolio-modal').classList.contains('open'));
+      await page.evaluate(() => closePortfolio());
+      await page.waitForTimeout(300);
+      await shot(page, 'pf-entry-' + theme);
+    });
     await check(theme + ': grouped by type, in the agreed order, with value, P/L and count', async () => {
       assert.deepEqual((await groups(page)).map(t => t.replace(/^▾/, '').trim()), ['📈 Stocks 1', '🏦 Mutual funds 2', '🥇 Gold 1', '🚗 Vehicles 1']);
       const head = await page.locator('.hold-group-head').first().textContent();
