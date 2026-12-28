@@ -192,7 +192,7 @@
     </div>
     <div style="display:flex;gap:10px">
       <div class="form-group" style="flex:1"><label class="form-label" id="tr-amount-label">Total (฿)</label>
-        <input type="number" class="form-control" id="tr-amount" inputmode="decimal" step="any" oninput="this.dataset.touched='1'"></div>
+        <input type="number" class="form-control" id="tr-amount" inputmode="decimal" step="any" oninput="this.dataset.touched='1';tradeCalc()"></div>
       <div class="form-group" style="flex:1" id="tr-fee-group"><label class="form-label" id="tr-fee-label">Fee (฿)</label>
         <input type="number" class="form-control" id="tr-fee" inputmode="decimal" step="any" placeholder="0"></div>
     </div>

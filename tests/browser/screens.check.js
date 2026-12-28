@@ -99,7 +99,7 @@ const bootstrap = {
         : body.action === 'bootstrap' ? bootstrap : body.action === 'setBirthDate' ? { ok: true, birthDate: body.birthDate }
         : body.action === 'saveRetirementScenario' ? { ok: true, id: body.id, savedAt: '2026-12-21T03:00:00Z' }
         : body.action === 'backupNow' ? { ok: true, name: 'Wealth Planner - backup 2026-12-16', last: '2026-12-16' }
-        : body.action === 'addHoldingTxn' && body.type === 'sell' && body.quantity > 1000 ? { ok: false, error: 'You only hold 100 shares' }
+        : body.action === 'addHoldingTxn' && body.type === 'sell' && body.quantity > 1000 && body.holdingId !== 'HD' ? { ok: false, error: 'You only hold 100 shares' }
         : { ok: true, updated: [], failed: [], rates: {} };
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ans) });
     });
@@ -437,6 +437,7 @@ const bootstrap = {
           txns: [{ id: 'XD', type: 'buy', date: '2026-06-21', quantity: 100000, price: 1, amount: 100000, account: '', fee: 0, note: '' }] });
         openHolding('HD');
       });
+      const dep = await page.evaluate(() => holdingById('HD'));
       const d = await page.locator('#hd-body').innerText();
       for (const re of [/Deposited\s+฿100,000/i, /Value today\s+฿100,990/i, /\+฿990 interest so far/, /1\.8% a year/, /Matures\s+21 Jun 2027/i, /worth ฿101,800/, /KBank/]) assert.match(d, re);
       assert.equal(await page.locator('#hd-price').count(), 0, 'no price box: the value is worked out');
@@ -445,6 +446,34 @@ const bootstrap = {
       assert.match(acts, /Add money/); assert.match(acts, /Withdraw/); assert.doesNotMatch(acts, /Dividend|Switch/);
       await fits(page);
       if (SHOTS) { await page.waitForTimeout(400); await page.locator('#holding-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-detail.png') }); }
+      // withdrawing part of it: the rest stays, and only the difference is interest
+      await page.evaluate(() => openTrade('sell', 'HD'));
+      assert.equal(await page.inputValue('#tr-qty'), '100000', 'starts at all of it');
+      assert.equal(await page.locator('#tr-price').isVisible(), false);
+      assert.match(await page.textContent('#tr-hint'), /closes the deposit/);
+      await page.fill('#tr-amount', '40400');
+      assert.match(await page.textContent('#tr-hint'), /counts as a loss/);
+      page.calls.length = 0;
+      let asked = ''; page.once('dialog', x => { asked = x.message(); x.dismiss(); });
+      await page.click('#tr-save');
+      assert.match(asked, /counts as a loss/); assert.equal(page.calls.length, 0, 'nothing saved on Cancel');
+      await page.fill('#tr-qty', '100001'); assert.match(await page.textContent('#tr-hint'), /Only ฿100,000/);
+      await page.fill('#tr-qty', '40000');
+      assert.match(await page.textContent('#tr-hint'), /Interest received: ฿400.*฿60,000.* stays/);
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#trade-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-withdraw.png') }); }
+      await page.click('#tr-save');
+      await page.waitForFunction(() => !document.querySelector('#trade-modal.open'));
+      const w = page.calls.find(x => x.action === 'addHoldingTxn');
+      assert.deepEqual({ type: w.type, quantity: w.quantity, price: w.price, amount: w.amount }, { type: 'sell', quantity: 40000, price: 1.01, amount: 40400 });
+      // the reload after saving brings back the test data without the deposit: add it again, then switch holding in the form
+      await page.waitForFunction(() => !holdingById('HD'));
+      await page.evaluate(x => { holdings.push(x); openTrade('sell', 'HD'); }, dep);
+      const other = await page.evaluate(() => holdings.find(h => h.kind !== 'deposit' && h.group === 'investment' && h.quantity > 0).id);
+      await page.selectOption('#tr-holding', other);
+      assert.equal(await page.inputValue('#tr-qty'), '', 'the deposit amount is not left as another holding\'s quantity');
+      assert.equal(await page.locator('#tr-price').isVisible(), true);
+      await page.evaluate(() => closeModal('trade-modal'));
       await page.evaluate(() => { closeModal('holding-modal'); renderAll(); openPortfolio('allocation'); });
       assert.match(await page.locator('#pf-body').innerText(), /Deposits\s+฿100,990/);
       assert.match(await page.locator('#holdings-section').innerText(), /1\.8% a year · matures 21 Jun 2027 · KBank/);
