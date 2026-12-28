@@ -299,6 +299,10 @@ function toggleHoldingEdit() {
     var dep = h.kind === 'deposit';
     document.getElementById('hd-deposit').style.display = dep ? '' : 'none';
     document.getElementById('hd-unit-group').style.display = dep ? 'none' : '';
+    document.getElementById('hd-fundgroup-group').style.display = h.kind === 'fund' ? '' : 'none';
+    document.getElementById('hd-fundgroup').innerHTML = [['', 'Automatic: ' + (fundGroupAuto(h) === 'Other' ? 'Other mutual funds' : fundGroupAuto(h))], ['SSF', 'SSF'], ['RMF', 'RMF'], ['ThaiESG', 'ThaiESG'], ['Other', 'Other mutual funds']]
+      .map(function(o){ return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
+    document.getElementById('hd-fundgroup').value = h.fundGroup || '';
     document.getElementById('hd-rate').value = h.interestRate || ''; document.getElementById('hd-maturity').value = h.maturityDate || '';
     document.getElementById('hd-bank').value = h.bank || '';
     box.style.display = '';
@@ -321,6 +325,7 @@ function saveHoldingDetails() {
   var p = { action: 'updateHolding', id: openHoldingId, name: name, kind: document.getElementById('hd-kind').value,
     symbol: document.getElementById('hd-symbol').value, unit: document.getElementById('hd-unit').value, note: document.getElementById('hd-note').value };
   if (p.kind === 'deposit') { p.interestRate = document.getElementById('hd-rate').value; p.maturityDate = document.getElementById('hd-maturity').value; p.bank = document.getElementById('hd-bank').value.trim(); }
+  if (p.kind === 'fund') p.fundGroup = document.getElementById('hd-fundgroup').value;
   holdingCall(p, 'Saved');
 }
 function updateHoldingPrice() {

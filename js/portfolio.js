@@ -43,14 +43,24 @@ function renderPortfolio() {
 // ════════════════════════════════════════════
 //  1) ALLOCATION & TARGETS
 // ════════════════════════════════════════════
-var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETFs','Mutual funds','Provident fund','Bonds','Crypto','Other','Deposits','Cash'];
+var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETFs','SSF','RMF','ThaiESG','Mutual funds','Provident fund','Bonds','Crypto','Other','Deposits','Cash'];
+// Always offered in the target editor, held or not (other classes only when held or already given a target)
+var ALLOC_ALWAYS = ['Gold','Thai stocks','Global ETFs','SSF','RMF','ThaiESG','Mutual funds'];
+// 'Mutual funds' now means any fund that is none of the three tax types. The saved name stays, so a target set before isn't lost.
+function className(c) { return c === 'Mutual funds' ? 'Other mutual funds' : c; }
+// A fund's group: the one set by hand on the fund, else from its name and symbol (KTSTPLUS-SSF, KT-VIETNAM RMF, KTESGSI-ThaiESG…).
+function fundGroupAuto(h) {
+  var s = (h.name || '') + ' ' + (h.symbol || '');
+  return /THAI[\s-]?ESG/i.test(s) ? 'ThaiESG' : /RMF/i.test(s) ? 'RMF' : /SSF/i.test(s) ? 'SSF' : 'Other';
+}
+function fundGroup(h) { return h.fundGroup || fundGroupAuto(h); }
 function isThaiSymbol(h) { return /\.BK$|^BKK:|^SET:/i.test(h.symbol || '') || (h.quoteCurrency || '').toUpperCase() === 'THB'; }
 function holdingClass(h) {
   switch (h.kind) {
     case 'gold':   return 'Gold';
     case 'stock':  return (!h.symbol || isThaiSymbol(h)) ? 'Thai stocks' : 'Foreign stocks';
     case 'etf':    return isThaiSymbol(h) ? 'Thai ETFs' : 'Global ETFs';
-    case 'fund':   return 'Mutual funds';
+    case 'fund':   return fundGroup(h) === 'Other' ? 'Mutual funds' : fundGroup(h);
     case 'pvd':    return 'Provident fund';
     case 'bond':   return 'Bonds';
     case 'deposit': return 'Deposits';
@@ -90,7 +100,7 @@ function allocationHtml() {
     .sort(function(x, y){ var i = ALLOC_ORDER.indexOf(x), j = ALLOC_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
   var html = '<div class="pf-hero"><div class="pf-hero-l">Investments</div><div class="pf-hero-v">' + fmtMoney(a.total) + '</div></div>';
   html += '<div class="card"><div class="card-title">By asset type <button class="pf-link" onclick="editTargets()">' + (Object.keys(t).length ? 'Edit targets' : 'Set targets') + '</button></div>' +
-    classes.map(function(c){ return allocRow(c, a.byClass[c] || 0, a.total, t[c]); }).join('') +
+    classes.map(function(c){ return allocRow(className(c), a.byClass[c] || 0, a.total, t[c]); }).join('') +
     (Object.keys(t).length ? '<div class="pf-note">The line on each bar is your target. A difference of 5 points or more is highlighted.</div>' : '') +
     '<div id="target-editor"></div></div>';
   html += '<div class="card"><div class="card-title">By currency</div>' +
@@ -100,10 +110,9 @@ function allocationHtml() {
 }
 function editTargets() {
   var a = allocation(), t = portfolioMeta.targets || {};
-  var classes = ALLOC_ORDER.filter(function(c){ return a.byClass[c] || t[c]; });
-  ALLOC_ORDER.forEach(function(c){ if (classes.indexOf(c) < 0 && ['Gold','Thai stocks','Global ETFs'].indexOf(c) >= 0) classes.push(c); });
+  var classes = ALLOC_ORDER.filter(function(c){ return a.byClass[c] || t[c] || ALLOC_ALWAYS.indexOf(c) >= 0; });
   document.getElementById('target-editor').innerHTML = '<div class="tg-box"><div class="stmt-head">Target % of investments</div>' +
-    classes.map(function(c){ return '<div class="tg-row"><span>' + c + '</span><input type="number" class="form-control tg-in" data-cls="' + escAttr(c) + '" value="' + (t[c] || '') + '" min="0" max="100" step="1" inputmode="numeric" oninput="targetSum()">%</div>'; }).join('') +
+    classes.map(function(c){ return '<div class="tg-row"><span>' + className(c) + '</span><input type="number" class="form-control tg-in" data-cls="' + escAttr(c) + '" value="' + (t[c] || '') + '" min="0" max="100" step="1" inputmode="numeric" oninput="targetSum()">%</div>'; }).join('') +
     '<div class="tg-sum" id="tg-sum"></div><div class="btn-row"><button class="btn btn-primary btn-sm" onclick="saveTargets()">Save targets</button><button class="btn btn-ghost btn-sm" onclick="renderPortfolio()">Cancel</button></div></div>';
   targetSum();
 }
