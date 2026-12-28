@@ -92,7 +92,7 @@ function holdingsData() {
       group: HOLDING_KINDS[kind] || "asset", symbol: String(d[3] || ""), unit: String(d[4] || ""),
       currentPrice: toFloat(d[5]), priceDate: formatDate(d[6]), note: String(d[7] || ""),
       status: String(d[8] || "active"), quoteCurrency: String(d[9] || ""), nextXD: formatDate(d[10]), nextDividend: toFloat(d[11]),
-      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || "") };
+      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || ""), fundGroup: String(d[16] || "") };
   });
   var totals = { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 };
   holdings.forEach(function(h) {
@@ -235,15 +235,26 @@ function setDepositFields(sh, row, p) {
   sh.getRange(row, 15).setNumberFormat("@");
   sh.getRange(row, 14, 1, 3).setValues([[rate || "", m, String(p.bank || "").trim()]]);
 }
+// A mutual fund's allocation group set by hand (column 17); empty = worked out from its name and symbol in the app
+var FUND_GROUPS = ["", "SSF", "RMF", "ThaiESG", "Other"];
+function fundGroupError(p) {
+  return p.fundGroup !== undefined && FUND_GROUPS.indexOf(String(p.fundGroup)) < 0 ? "Unknown fund group" : "";
+}
+function setFundGroup(sh, row, p) {
+  if (p.fundGroup === undefined) return;
+  ensureHeaders(sh, 14, ["InterestRate", "MaturityDate", "Bank", "FundGroup"]);
+  sh.getRange(row, 17).setValue(String(p.fundGroup));
+}
 function addHolding(p) {
   var f = holdingFields(p);
   if (!f.name) return jsonResponse({ ok: false, error: "Name required" });
   var sh = getSheet(SHEET.HOLDINGS), id = p.id || newId("H"), r = sh.getLastRow() + 1;
   sh.getRange(r, 7).setNumberFormat("@");
-  var bad = f.kind === "deposit" ? depositError(p) : "";
+  var bad = f.kind === "deposit" ? depositError(p) : f.kind === "fund" ? fundGroupError(p) : "";
   if (bad) return jsonResponse({ ok: false, error: bad });
   sh.getRange(r, 1, 1, 9).setValues([[id, f.name, f.kind, f.symbol, f.unit, f.price || "", f.price ? todayStr() : "", f.note, "active"]]);
   if (f.kind === "deposit") setDepositFields(sh, r, p);
+  if (f.kind === "fund") setFundGroup(sh, r, p);
   if (f.price) setPriceSource(sh, r, "manual");
   return jsonResponse({ ok: true, id: id });
 }
@@ -252,9 +263,10 @@ function updateHolding(p) {
   if (!row) return staleResponse();
   var sh = getSheet(SHEET.HOLDINGS), cur = sh.getRange(row, 1, 1, 9).getValues()[0];
   var f = holdingFields(Object.assign({ name: cur[1], kind: cur[2], symbol: cur[3], unit: cur[4], currentPrice: cur[5], note: cur[7] }, p));
-  var bad = f.kind === "deposit" ? depositError(p) : "";
+  var bad = f.kind === "deposit" ? depositError(p) : f.kind === "fund" ? fundGroupError(p) : "";
   if (bad) return jsonResponse({ ok: false, error: bad });
   if (f.kind === "deposit") setDepositFields(sh, row, p);
+  if (f.kind === "fund") setFundGroup(sh, row, p);
   var priceChanged = p.currentPrice !== undefined && toFloat(p.currentPrice) !== toFloat(cur[5]);
   sh.getRange(row, 7).setNumberFormat("@");
   sh.getRange(row, 2, 1, 7).setValues([[f.name, f.kind, f.symbol, f.unit, f.price || "",

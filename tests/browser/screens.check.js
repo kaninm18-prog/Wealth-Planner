@@ -479,6 +479,34 @@ const bootstrap = {
       assert.match(await page.locator('#holdings-section').innerText(), /1\.8% a year · matures 21 Jun 2027 · KBank/);
       await page.evaluate(() => { closePortfolio(); holdings.pop(); renderAll(); });
     });
+    await check(theme + ': Allocation splits mutual funds into SSF, RMF, ThaiESG and the rest, each with its own target; the group can be set per fund', async () => {
+      await page.evaluate(() => {
+        window.keepHoldings = holdings; window.keepTargets = portfolioMeta.targets;
+        const f = (id, name, value) => Object.assign({}, holdingById('H2'), { id, name, value, symbol: '' });
+        holdings = holdings.concat([f('F1', 'KT-VIETNAM RMF', 3000), f('F2', 'KTESGSI-ThaiESG', 2000), f('F3', 'K-USA-A(A)', 1000)]);
+        portfolioMeta.targets = { SSF: 20 };
+        renderAll(); openPortfolio('allocation');
+      });
+      const names = (await page.locator('#pf-body .card').first().locator('.al-name').allTextContents());
+      assert.deepEqual(names, ['Gold', 'Thai stocks', 'SSF', 'RMF', 'ThaiESG', 'Other mutual funds']);
+      assert.match(await page.locator('#pf-body .al-row', { hasText: 'SSF' }).innerText(), /Target 20%/);
+      await page.evaluate(() => editTargets());
+      const rows = await page.locator('.tg-row span').allTextContents();
+      for (const c of ['SSF', 'RMF', 'ThaiESG', 'Other mutual funds']) assert.ok(rows.includes(c), c + ' has its own target box');
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, theme + '-fund-groups.png'), fullPage: true }); }
+      await page.evaluate(() => { closePortfolio(); openHolding('F3'); toggleHoldingEdit(); });
+      assert.equal(await page.locator('#hd-fundgroup option:checked').textContent(), 'Automatic: Other mutual funds');
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#holding-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-fund-group-edit.png') }); }
+      await page.selectOption('#hd-fundgroup', 'RMF');
+      page.calls.length = 0;
+      await page.click('text=Save details');
+      await page.waitForFunction(() => !holdingById('F3'));               // reloaded after saving
+      assert.equal(page.calls.find(x => x.action === 'updateHolding').fundGroup, 'RMF');
+      await page.evaluate(() => { openHolding('H1'); toggleHoldingEdit(); });
+      assert.equal(await page.locator('#hd-fundgroup-group').isVisible(), false, 'only for mutual funds');
+      await page.evaluate(() => { closeModal('holding-modal'); holdings = keepHoldings; portfolioMeta.targets = keepTargets; renderAll(); });
+    });
     await check(theme + ': Retirement: starts from the newest scenario, uses the app total, updates as you type, saves and compares', async () => {
       await page.evaluate(() => openPortfolio('retirement'));
       await page.locator('#rt-hero .rt-verdict').waitFor();
