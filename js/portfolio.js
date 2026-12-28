@@ -43,7 +43,7 @@ function renderPortfolio() {
 // ════════════════════════════════════════════
 //  1) ALLOCATION & TARGETS
 // ════════════════════════════════════════════
-var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETFs','Mutual funds','Provident fund','Bonds','Crypto','Other','Cash'];
+var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETFs','Mutual funds','Provident fund','Bonds','Crypto','Other','Deposits','Cash'];
 function isThaiSymbol(h) { return /\.BK$|^BKK:|^SET:/i.test(h.symbol || '') || (h.quoteCurrency || '').toUpperCase() === 'THB'; }
 function holdingClass(h) {
   switch (h.kind) {
@@ -53,12 +53,14 @@ function holdingClass(h) {
     case 'fund':   return 'Mutual funds';
     case 'pvd':    return 'Provident fund';
     case 'bond':   return 'Bonds';
+    case 'deposit': return 'Deposits';
     case 'crypto': return 'Crypto';
   }
   return 'Other';
 }
 function holdingCurrency(h) {
   if (h.kind === 'gold') return 'Gold';
+  if (h.kind === 'deposit') return 'THB';
   if (h.quoteCurrency) return h.quoteCurrency.toUpperCase();
   return isThaiSymbol(h) || !h.symbol ? 'THB' : 'Foreign';
 }
