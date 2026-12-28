@@ -71,3 +71,30 @@ test('a deposit next to a provident fund: each keeps its own value and its own e
   near(br.other.value, dep.value, 'the deposit is in Other assets, the fund is not');
   near(br.pvd.value, 5000); near(br.check.diff, 0);
 });
+
+test('a part withdrawal leaves the rest in the deposit: only the interest is realised', () => {
+  const b = setup();
+  b.add();
+  const id = b.holding('KBank 12m').id;
+  assert.ok(b.api({ action: 'addHoldingTxn', type: 'sell', holdingId: id, quantity: 40000, price: 1.01, amount: 40400, date: '2026-12-21' }).ok);
+  const h = b.holding('KBank 12m');
+  assert.equal(h.quantity, 60000); near(h.cost, 60000); near(h.realized, 400);
+  near(h.value, 60000 * (1 + 0.02 * 183 / 365), 'the rest keeps earning from its own date');
+  assert.match(b.api({ action: 'addHoldingTxn', type: 'sell', holdingId: id, quantity: 60001, price: 1, amount: 60001, date: '2026-12-21' }).error, /only hold/);
+});
+
+test('money added later earns interest from its own date; a withdrawal takes the oldest first', () => {
+  const b = setup();
+  b.add();
+  const id = b.holding('KBank 12m').id;
+  assert.ok(b.api({ action: 'addHoldingTxn', type: 'buy', holdingId: id, quantity: 50000, price: 1, amount: 50000, date: '2026-12-11' }).ok);
+  let h = b.holding('KBank 12m');
+  near(h.value, 100000 * (1 + 0.02 * 183 / 365) + 50000 * (1 + 0.02 * 10 / 365));
+  near(h.maturityPrice * h.quantity, 100000 * 1.02 + 50000 * (1 + 0.02 * 192 / 365), 'value at maturity');
+  assert.equal(h.depositStart, '2026-06-21');
+  near(b.api({ action: 'getBrokers' }).other.value, h.value);
+  b.api({ action: 'addHoldingTxn', type: 'sell', holdingId: id, quantity: 100000, price: 1.01, amount: 101000, date: '2026-12-21' });
+  h = b.holding('KBank 12m');
+  assert.equal(h.depositStart, '2026-12-11'); near(h.realized, 1000);
+  near(h.value, 50000 * (1 + 0.02 * 10 / 365), 'what is left is the later money');
+});

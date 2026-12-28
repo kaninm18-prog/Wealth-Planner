@@ -275,7 +275,7 @@ function openHolding(id) {
   document.getElementById('hd-history').innerHTML = h.txns.length ? h.txns.map(function(t) {
     var what = t.type === 'buy' ? (dep ? 'Deposited' : 'Bought') : t.type === 'sell' ? (dep ? 'Withdrew' : 'Sold') : 'Dividend', peer = t.switchId ? switchPeer(t) : null;
     if (t.switchId) what = (t.type === 'sell' ? 'Switched to ' : 'Switched from ') + recEsc(peer ? peer.name : 'another fund');
-    var detail = t.type === 'dividend' || dep ? '' : fmtQty(t.quantity) + (h.unit ? ' ' + recEsc(h.unit) : '') + (t.price && !t.switchId ? ' @ ' + fmtMoney(t.price) : '') +
+    var detail = dep && t.type === 'sell' ? fmtMoney(t.quantity) + ' of the deposit' : t.type === 'dividend' || dep ? '' : fmtQty(t.quantity) + (h.unit ? ' ' + recEsc(h.unit) : '') + (t.price && !t.switchId ? ' @ ' + fmtMoney(t.price) : '') +
       (t.switchId && t.switchValue ? ' · worth ' + fmtMoney(t.switchValue) : '') + (t.lockUntil ? ' · 🔒 until ' + fmtDateY(t.lockUntil) : '');
     if (t.switchId) return '<div class="hd-txn"><div><div class="t">' + what + ' · ' + detail + '</div>' +
       '<div class="d">' + fmtDateY(t.date) + (t.account ? ' · ' + recEsc(t.account) : '') + (t.fee ? ' · fee ' + fmtMoney(t.fee) : '') + (t.note ? ' · ' + recEsc(t.note) : '') + '</div></div>' +
@@ -468,6 +468,7 @@ function setTradeCurrency(c) {
   document.getElementById('tr-rate').value = suggestRate(c);
 }
 function onTradeHolding() {
+  depositPrefill();
   setTradeCurrency(holdingCur(holdingById(document.getElementById('tr-holding').value))); tradeFormUpdate();
   if (parseInt(document.getElementById('tr-lock-quick').getAttribute('data-years'), 10) === -2) rmfLockDate(true);   // first purchase may differ
 }
@@ -506,8 +507,16 @@ function onTradeDate() {
   if (n > 0) setLockYears(n);
   else if (n === -2) rmfLockDate(true);
 }
+// Withdrawing from a deposit: the "Taken out of the deposit" box (the quantity, ฿1 a unit) starts at all of it.
+function depositPrefill() {
+  var h = holdingById(document.getElementById('tr-holding').value), q = document.getElementById('tr-qty'), dep = !!h && h.kind === 'deposit';
+  if (dep) { q.value = tradeType === 'sell' ? h.quantity : ''; document.getElementById('tr-price').value = ''; }
+  else if (q.dataset.dep === '1') q.value = '';                        // don't leave a deposit's amount as another holding's quantity
+  q.dataset.dep = dep ? '1' : '';
+}
 function setTradeType(t) {
   tradeType = t;
+  depositPrefill();
   tradeFormUpdate();
 }
 function tradeFormUpdate() {
@@ -535,7 +544,8 @@ function tradeFormUpdate() {
   var cur = tradeCur(), cs = curSym(cur);
   document.getElementById('tr-rate-group').style.display = cur === 'THB' ? 'none' : '';
   document.getElementById('tr-rate-label').textContent = '1 ' + cur + ' = ฿';
-  document.getElementById('tr-qp').style.display = (div || asset || dep) ? 'none' : 'flex';
+  document.getElementById('tr-qp').style.display = (div || asset || (dep && tradeType !== 'sell')) ? 'none' : 'flex';
+  document.getElementById('tr-price-group').style.display = dep ? 'none' : '';
   // "Locked until" is for tax funds (SSF, ThaiESG): only shown for mutual funds (the backend accepts it on any buy)
   document.getElementById('tr-lock-group').style.display = tradeType === 'buy' && kind === 'fund' ? '' : 'none';
   document.getElementById('tr-fee-label').textContent = (div ? 'Tax withheld (' : 'Fee (') + cs + ')';
@@ -545,6 +555,7 @@ function tradeFormUpdate() {
   var unit = h ? (h.unit || 'unit') : (document.getElementById('tr-unit').value || kindInfo(kind)[4] || 'unit');
   document.getElementById('tr-price-label').textContent = 'Price per ' + unit.replace(/s$/, '') + ' (' + cs + ')';
   document.getElementById('tr-qty-label').textContent = 'Quantity' + (unit && unit !== 'unit' ? ' (' + unit + ')' : '');
+  if (dep) document.getElementById('tr-qty-label').textContent = 'Taken out of the deposit, without interest (฿)';
   document.getElementById('tr-title').textContent = div ? 'Dividend' : dep && !isNew ? (tradeType === 'sell' ? 'Withdraw' : 'Add money')
     : (tradeType === 'sell' ? 'Sell' : (isNew ? 'Add asset / investment' : 'Buy more'));
   if (dep) document.getElementById('tr-acct-label').textContent = 'Broker (optional)';
@@ -557,13 +568,25 @@ function tradeFormUpdate() {
     hint = 'Amount after tax. ' + (to ? 'Paid to ' + to + ' (set on the broker), not into ' + acct + '\'s cash.'
       : acct ? 'Paid into ' + acct + '\'s cash.' : '') + ' Also counted as income in Money Tracker.';
   }
-  else if (dep) hint = tradeType === 'sell' ? 'Enter what the bank paid you: anything over the amount deposited is realised interest.'
-    : 'Interest is added to its value day by day until the maturity date (simple interest, before 15% tax). Not counted as spending.';
+  else if (dep) hint = tradeType === 'sell' ? depositSaleHint(h)
+    : (isNew ? '' : 'The new money earns interest from its own date, at the same rate and maturity. ') + 'Interest is added to its value day by day until the maturity date (simple interest, before 15% tax). Not counted as spending.';
   else if (tradeType === 'buy') hint = 'Not counted as spending — it moves money from the broker\'s cash into the holding.';
   document.getElementById('tr-hint').textContent = hint;
   tradeCalc();
 }
+// What a withdrawal does, as it is typed: what stays in the deposit and the interest received
+function depositSaleHint(h) {
+  var out = parseFloat(document.getElementById('tr-qty').value), got = parseFloat(document.getElementById('tr-amount').value);
+  if (!(out > 0)) return 'Enter how much you took out of the ' + fmtMoney(h.quantity) + ' deposited, without the interest.';
+  if (out > h.quantity + 1e-9) return 'Only ' + fmtMoney(h.quantity) + ' is deposited.';
+  var left = Math.round((h.quantity - out) * 100) / 100, stays = left > 0 ? fmtMoney(left) + ' stays in the deposit.' : 'This closes the deposit.';
+  if (!(got > 0)) return 'For a part withdrawal, change the amount taken out. ' + stays;
+  var d = Math.round((got - out) * 100) / 100;
+  return (d < 0 ? '⚠ ' + fmtMoney(-d) + ' less than you took out: it counts as a loss. ' : 'Interest received: ' + fmtMoney(d) + '. ') + stays;
+}
 function tradeCalc() {
+  var dh = holdingById(document.getElementById('tr-holding').value);
+  if (dh && dh.kind === 'deposit' && tradeType === 'sell') document.getElementById('tr-hint').textContent = depositSaleHint(dh);
   var q = parseFloat(document.getElementById('tr-qty').value), p = parseFloat(document.getElementById('tr-price').value);
   var amt = document.getElementById('tr-amount');
   if (amt.dataset.touched !== '1' && q > 0 && p > 0) amt.value = Math.round(q * p * 100) / 100;
@@ -582,11 +605,15 @@ function saveTrade() {
   var kind = h ? h.kind : document.getElementById('tr-kind').value, asset = isAssetKind(kind), div = tradeType === 'dividend';
   var amount = parseFloat(document.getElementById('tr-amount').value);
   var dep = kind === 'deposit';
-  var qty = asset ? (tradeType === 'sell' && h ? h.quantity : 1) : dep ? (tradeType === 'sell' && h ? h.quantity : amount) : parseFloat(document.getElementById('tr-qty').value);
+  var qty = asset ? (tradeType === 'sell' && h ? h.quantity : 1) : dep && tradeType !== 'sell' ? amount : parseFloat(document.getElementById('tr-qty').value);
   var price = asset ? amount : dep ? (qty > 0 ? amount / qty : 0) : parseFloat(document.getElementById('tr-price').value);
   if (!h && !document.getElementById('tr-name').value.trim()) { toast('Enter a name'); return; }
   if (!div && !(qty > 0)) { toast(dep ? 'Enter the amount' : 'Enter the quantity'); return; }
   if (!(amount > 0)) { toast(div ? 'Enter the dividend' : 'Enter the total'); return; }
+  if (dep && tradeType === 'sell' && h) {
+    if (qty > h.quantity + 1e-9) { toast('Only ' + fmtMoney(h.quantity) + ' is deposited'); return; }
+    if (amount < qty && !confirm('The bank paid ' + fmtMoney(amount) + ' for ' + fmtMoney(qty) + ' taken out of the deposit. The difference counts as a loss.\n\nIf you only took out part of it, press Cancel and change "Taken out of the deposit". Save anyway?')) return;
+  }
   if (!div && !asset && !(price > 0)) price = amount / qty;
   if (asset && tradeType === 'sell') price = amount / qty;
   var fee = parseFloat(document.getElementById('tr-fee').value) || 0;

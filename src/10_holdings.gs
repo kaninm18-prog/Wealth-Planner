@@ -172,19 +172,25 @@ function holdingInCurrency(h, mine, fx) {
 
 // ── Fixed deposits ──
 // The amount deposited is the quantity, at ฿1 a unit (so buys, withdrawals and average cost work as for anything
-// else). The value adds simple interest at InterestRate from the first deposit date to today, and stops at the
-// maturity date: what the bank pays, before the 15% withholding tax. Withdrawing at maturity is a sale for the
-// amount received; the interest is then realised profit. Not a money-rule change: a deposit is an investment like a bond.
+// else). The value adds simple interest at InterestRate, for each amount from the day IT was deposited to today, and
+// stops at the maturity date: what the bank pays, before the 15% withholding tax. Withdrawing (all or part) is a sale
+// of the amount taken out of the deposit for what the bank paid; the difference is realised profit. A part withdrawal
+// takes the oldest money first (lockedLots). Not a money-rule change: a deposit is an investment like a bond.
 function depositValue(h, mine, today) {
-  var first = "";
-  mine.forEach(function(t){ if (t.type === "buy" && (!first || t.date < first)) first = t.date; });
-  var end = h.maturityDate && h.maturityDate < today ? h.maturityDate : today;
-  var days = first && end > first ? Math.round((Date.parse(end) - Date.parse(first)) / 86400000) : 0;
-  var years = function(to){ return first && to > first ? Math.round((Date.parse(to) - Date.parse(first)) / 86400000) / 365 : 0; };
-  h.depositStart = first;
-  h.currentPrice = 1 + (h.interestRate || 0) / 100 * days / 365;
+  var lots = lockedLots(mine, today).lots, buys = mine.filter(function(t){ return t.type === "buy"; });   // mine: oldest first
+  // ฿1 of what is still deposited, with its interest up to a date (the average over the amounts, each from its own day)
+  var worth = function(to) {
+    var qty = 0, value = 0;
+    lots.forEach(function(l) {
+      var days = to > l.date ? Math.round((Date.parse(to) - Date.parse(l.date)) / 86400000) : 0;
+      qty += l.quantity; value += l.quantity * (1 + (h.interestRate || 0) / 100 * days / 365);
+    });
+    return qty > 0 ? value / qty : 1;
+  };
+  h.depositStart = lots.length ? lots[0].date : buys.length ? buys[0].date : "";
+  h.currentPrice = worth(h.maturityDate && h.maturityDate < today ? h.maturityDate : today);
   h.priceDate = today; h.priceSource = "deposit"; h.priceError = "";
-  h.maturityPrice = h.maturityDate ? 1 + (h.interestRate || 0) / 100 * years(h.maturityDate) : null;
+  h.maturityPrice = h.maturityDate ? worth(h.maturityDate) : null;
   h.matured = !!(h.maturityDate && h.maturityDate <= today);
 }
 

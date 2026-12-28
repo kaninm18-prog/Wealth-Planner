@@ -3,6 +3,7 @@
 One line per change the user would notice. Newest first.
 
 ## 2026-12-28
+- Fixed deposits: **Withdraw** can take out part of a deposit. Enter how much you took out and what the bank paid: the rest stays in the deposit, and only the difference counts as interest. Money added later with **Add money** now earns interest from its own date, not from the first deposit's.
 - New type **Fixed deposit**: enter the amount, interest rate, maturity date and bank. Its value grows with the interest day by day (simple interest, before the 15% tax) and stops at maturity; withdraw it with **Withdraw** and the interest becomes realised profit. Deposits count in your total, show as their own **Deposits** class in Allocation, and are part of the Retirement tab's invested assets. Needs the backend redeployed (it deploys from `main` automatically).
 
 ## 2026-12-22
