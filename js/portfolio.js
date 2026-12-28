@@ -47,13 +47,8 @@ var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETF
 // Always offered in the target editor, held or not (other classes only when held or already given a target)
 var ALLOC_ALWAYS = ['Gold','Thai stocks','Global ETFs','SSF','RMF','ThaiESG','Mutual funds'];
 // 'Mutual funds' now means any fund that is none of the three tax types. The saved name stays, so a target set before isn't lost.
-function className(c) { return c === 'Mutual funds' ? 'Other mutual funds' : c; }
-// A fund's group: the one set by hand on the fund, else from its name and symbol (KTSTPLUS-SSF, KT-VIETNAM RMF, KTESGSI-ThaiESG…).
-function fundGroupAuto(h) {
-  var s = (h.name || '') + ' ' + (h.symbol || '');
-  return /THAI[\s-]?ESG/i.test(s) ? 'ThaiESG' : /RMF/i.test(s) ? 'RMF' : /SSF/i.test(s) ? 'SSF' : 'Other';
-}
-function fundGroup(h) { return h.fundGroup || fundGroupAuto(h); }
+// Which fund belongs where: fundGroup in js/grouping.js.
+function className(c) { return c === 'Mutual funds' ? fundGroupLabel('Other') : c; }
 function isThaiSymbol(h) { return /\.BK$|^BKK:|^SET:/i.test(h.symbol || '') || (h.quoteCurrency || '').toUpperCase() === 'THB'; }
 function holdingClass(h) {
   switch (h.kind) {

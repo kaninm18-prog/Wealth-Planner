@@ -105,13 +105,11 @@ function setHoldGroupMode(m) {
   try { localStorage.setItem('wealthHoldGroup', holdGroupMode); } catch(e) {}
   renderHoldings();
 }
-function toggleHoldGroup(i) {
-  var el = document.querySelectorAll('#holdings-section .hold-group')[i];
-  if (!el) return;
-  var key = el.getAttribute('data-key'), shut = !holdCollapsed[key];
+function toggleHoldGroup(btn) {         // btn: the heading of a group or of a sub-group
+  var el = btn.parentNode, key = el.getAttribute('data-key'), shut = !holdCollapsed[key];
   if (shut) holdCollapsed[key] = true; else delete holdCollapsed[key];
   el.classList.toggle('shut', shut);
-  el.querySelector('.hold-group-head').setAttribute('aria-expanded', shut ? 'false' : 'true');
+  btn.setAttribute('aria-expanded', shut ? 'false' : 'true');
 }
 // One holding's card. `it` is its part in the group (js/grouping.js): by broker, only what that broker holds.
 // A fixed deposit's line: rate, maturity, bank
@@ -133,6 +131,16 @@ function holdCardHtml(it) {
     '<div><div class="hold-val">' + fmtMoney(it.value) + '</div><div class="hold-pl">' + plHtml(it.value - it.cost, it.cost) + '</div></div></div>';
 }
 
+// A group's (or sub-group's) heading, and what folds under it
+function holdGroupHtml(cls, g, icon, body) {
+  var shut = !!holdCollapsed[g.key];
+  return '<div class="' + cls + (shut ? ' shut' : '') + '" data-key="' + escAttr(g.key) + '">' +
+    '<button type="button" class="hold-group-head" aria-expanded="' + !shut + '" onclick="toggleHoldGroup(this)">' +
+      '<span class="hold-group-name"><span class="hold-group-chev" aria-hidden="true">▾</span>' + icon + recEsc(g.label) +
+        ' <span class="hold-group-count">' + g.count + '</span></span>' +
+      '<span class="hold-group-sum"><b>' + fmtMoney(g.value) + '</b> ' + plHtml(g.unrealized, g.cost) + '</span>' +
+    '</button><div class="hold-group-body">' + body + '</div></div>';
+}
 function pfEntryHtml(tab, title, sub) {
   return '<button type="button" class="pf-entry" onclick="openPortfolio(' + (tab ? '\'' + tab + '\'' : '') + ')"><span class="pf-entry-txt"><span class="pf-entry-t">' + title + '</span>' +
     (sub ? '<span class="pf-entry-s">' + sub + '</span>' : '') + '</span><span class="pf-entry-go" aria-hidden="true">›</span></button>';
@@ -149,15 +157,12 @@ function renderHoldings() {
         var on = holdGroupMode === m;
         return '<button class="type-tab' + (on ? ' active' : '') + '" aria-pressed="' + on + '" onclick="setHoldGroupMode(\'' + m + '\')">' + (m === 'type' ? 'Type' : 'Broker') + '</button>';
       }).join('') + '</div></div>';
-    groups.forEach(function(g, i) {
-      var shut = !!holdCollapsed[g.key], kind = g.key.indexOf('type:') === 0 ? g.key.slice(5) : '';
+    groups.forEach(function(g) {
+      var kind = g.key.indexOf('type:') === 0 ? g.key.slice(5) : '';
       var icon = kind ? kindInfo(kind)[1] : (g.key === 'broker:' ? '📦' : g.key === 'broker:' + GROUP_PVD ? '🏢' : '🏦');
-      html += '<div class="hold-group' + (shut ? ' shut' : '') + '" data-key="' + escAttr(g.key) + '">' +
-        '<button type="button" class="hold-group-head" aria-expanded="' + !shut + '" onclick="toggleHoldGroup(' + i + ')">' +
-          '<span class="hold-group-name"><span class="hold-group-chev" aria-hidden="true">▾</span>' + icon + ' ' + recEsc(g.label) +
-            ' <span class="hold-group-count">' + g.count + '</span></span>' +
-          '<span class="hold-group-sum"><b>' + fmtMoney(g.value) + '</b> ' + plHtml(g.unrealized, g.cost) + '</span>' +
-        '</button><div class="hold-group-body">' + g.items.map(holdCardHtml).join('') + '</div></div>';
+      var body = g.subs && g.subs.length ? g.subs.map(function(s){ return holdGroupHtml('hold-subgroup', s, '', s.items.map(holdCardHtml).join('')); }).join('')
+        : g.items.map(holdCardHtml).join('');
+      html += holdGroupHtml('hold-group', g, icon + ' ', body);
     });
   }
   var closed = holdings.filter(function(h){ return h.quantity <= 0 && h.txns.length; });
@@ -300,7 +305,7 @@ function toggleHoldingEdit() {
     document.getElementById('hd-deposit').style.display = dep ? '' : 'none';
     document.getElementById('hd-unit-group').style.display = dep ? 'none' : '';
     document.getElementById('hd-fundgroup-group').style.display = h.kind === 'fund' ? '' : 'none';
-    document.getElementById('hd-fundgroup').innerHTML = [['', 'Automatic: ' + (fundGroupAuto(h) === 'Other' ? 'Other mutual funds' : fundGroupAuto(h))], ['SSF', 'SSF'], ['RMF', 'RMF'], ['ThaiESG', 'ThaiESG'], ['Other', 'Other mutual funds']]
+    document.getElementById('hd-fundgroup').innerHTML = [['', 'Automatic: ' + fundGroupLabel(fundGroupAuto(h))]].concat(FUND_GROUPS)
       .map(function(o){ return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
     document.getElementById('hd-fundgroup').value = h.fundGroup || '';
     document.getElementById('hd-rate').value = h.interestRate || ''; document.getElementById('hd-maturity').value = h.maturityDate || '';

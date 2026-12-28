@@ -1,5 +1,5 @@
 // Allocation classes (js/portfolio.js): mutual funds split into SSF, RMF, ThaiESG and the rest.
-// The front-end file is run on its own in a sandbox (no page access needed); FundGroup is saved through the real backend.
+// The front-end files are run on their own in a sandbox (no page access needed); FundGroup is saved through the real backend.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +10,7 @@ const { createBackend, MONEY_ID } = require('./harness');
 
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'portfolio.js'), 'utf8'), ctx, { filename: 'portfolio.js' });
+for (const f of ['grouping.js', 'portfolio.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
 const cls = (name, symbol, extra) => ctx.holdingClass(Object.assign({ kind: 'fund', name, symbol: symbol || '' }, extra || {}));
 
 test('funds are sorted into SSF, RMF and ThaiESG by name or symbol; anything else is the rest', () => {
