@@ -108,3 +108,21 @@ test('nothing open: no groups', () => {
   assert.equal(ctx.holdingGroups([], 'type', null).length, 0);
   assert.equal(ctx.holdingGroups([H('Sold out', 'stock', 0, 40, 0, [buy(1, 'KS'), sell(1, 'KS')])], 'broker', ledger).length, 0);
 });
+
+test('by type: Mutual funds has SSF, RMF, ThaiESG and the rest as sub-groups that add up to it', () => {
+  const hs = [H('A-SSF', 'fund', 10, 10, 8), H('BIG SSF', 'fund', 10, 50, 40), H('C RMF', 'fund', 10, 20, 25), H('Plain', 'fund', 10, 5, 5),
+    H('Moved by hand', 'fund', 10, 7, 7, null, { fundGroup: 'ThaiESG' }), H('BEQSSF', 'fund', 0, 9, 0, [buy(1, ''), sell(1, '')]), H('PTT', 'stock', 1, 30, 30)];
+  const g = plain(load().holdingGroups(hs, 'type', null));
+  assert.deepEqual(g.map(x => x.label), ['Stocks', 'Mutual funds']);
+  assert.equal(g[0].subs, undefined, 'only funds have sub-groups');
+  const f = g[1];
+  assert.deepEqual(f.subs.map(s => [s.label, s.items.map(i => i.h.id)]),
+    [['SSF', ['BIG SSF', 'A-SSF']], ['RMF', ['C RMF']], ['ThaiESG', ['Moved by hand']], ['Other mutual funds', ['Plain']]], 'a sold fund is not listed');
+  near(f.subs[0].value, 600); near(f.subs[0].unrealized, 120); near(f.subs[1].unrealized, -50);
+  near(f.subs.reduce((a, s) => a + s.value, 0), f.value); assert.equal(f.subs.reduce((a, s) => a + s.count, 0), f.count);
+});
+
+test('by type: no sub-groups when no fund is in a tax type; by broker has none', () => {
+  assert.deepEqual(plain(load().holdingGroups([H('Plain', 'fund', 1, 5, 5)], 'type', null))[0].subs, []);
+  assert.ok(load().holdingGroups(list(), 'broker', ledger).every(g => !g.subs));
+});

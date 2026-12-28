@@ -132,7 +132,7 @@ const bootstrap = {
       await shot(page, 'pf-entry-' + theme);
     });
     await check(theme + ': grouped by type, in the agreed order, with value, P/L and count', async () => {
-      assert.deepEqual((await groups(page)).map(t => t.replace(/^▾/, '').trim()), ['📈 Stocks 1', '🏦 Mutual funds 2', '🥇 Gold 1', '🚗 Vehicles 1']);
+      assert.deepEqual((await groups(page)).map(t => t.replace(/^▾/, '').trim()), ['📈 Stocks 1', '🏦 Mutual funds 2', 'SSF 2', '🥇 Gold 1', '🚗 Vehicles 1']);
       const head = await page.locator('.hold-group-head').first().textContent();
       assert.match(head, /฿3,500/); assert.match(head, /\+฿500 \(\+16\.7%\)/);
       assert.equal(await page.locator('.hold-mode .type-tab.active').textContent(), 'Type');
@@ -485,8 +485,25 @@ const bootstrap = {
         const f = (id, name, value) => Object.assign({}, holdingById('H2'), { id, name, value, symbol: '' });
         holdings = holdings.concat([f('F1', 'KT-VIETNAM RMF', 3000), f('F2', 'KTESGSI-ThaiESG', 2000), f('F3', 'K-USA-A(A)', 1000)]);
         portfolioMeta.targets = { SSF: 20 };
-        renderAll(); openPortfolio('allocation');
+        setHoldGroupMode('type'); renderAll();
       });
+      // home screen, by type: the same groups as sub-groups under Mutual funds, each folding on its own
+      const funds = page.locator('.hold-group', { hasText: 'Mutual funds' }), subs = funds.locator('.hold-subgroup');
+      assert.deepEqual((await subs.locator('.hold-group-name').allTextContents()).map(t => t.replace(/^▾/, '').trim()), ['SSF 2', 'RMF 1', 'ThaiESG 1', 'Other mutual funds 1']);
+      assert.match(await subs.nth(0).locator('.hold-group-head').textContent(), /฿12,600/);
+      await fits(page);
+      if (SHOTS) { await funds.scrollIntoViewIfNeeded(); await page.waitForTimeout(3000); await funds.screenshot({ path: path.join(SHOTS, theme + '-home-funds.png') }); }
+      await subs.nth(0).locator('.hold-group-head').click();
+      assert.equal(await subs.nth(0).locator('.hold-card').first().isVisible(), false, 'SSF folded');
+      assert.equal(await subs.nth(1).locator('.hold-card').isVisible(), true, 'RMF still open');
+      await page.evaluate(() => renderHoldings());
+      assert.equal(await subs.nth(0).locator('.hold-group-head').getAttribute('aria-expanded'), 'false', 'stays folded when redrawn');
+      await funds.locator('> .hold-group-head').click();
+      assert.equal(await subs.nth(1).isVisible(), false, 'folding Mutual funds hides them all');
+      await funds.locator('> .hold-group-head').click();
+      await subs.nth(0).locator('.hold-group-head').click();
+      assert.equal(await subs.nth(0).locator('.hold-card').first().isVisible(), true);
+      await page.evaluate(() => { setHoldGroupMode('broker'); openPortfolio('allocation'); });
       const names = (await page.locator('#pf-body .card').first().locator('.al-name').allTextContents());
       assert.deepEqual(names, ['Gold', 'Thai stocks', 'SSF', 'RMF', 'ThaiESG', 'Other mutual funds']);
       assert.match(await page.locator('#pf-body .al-row', { hasText: 'SSF' }).innerText(), /Target 20%/);

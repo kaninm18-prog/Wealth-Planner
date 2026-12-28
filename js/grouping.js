@@ -10,6 +10,16 @@ var GROUP_KINDS = [['stock','Stocks'], ['etf','ETFs'], ['fund','Mutual funds'], 
 var GROUP_OTHER = 'Other assets';           // by broker: things with no broker (the backend's OTHER_ASSETS row)
 var GROUP_PVD = 'Provident fund';           // by broker: the provident fund's own row (the backend's PVD_ACCOUNT)
 
+// Mutual funds are split into the Thai tax types and the rest, here and in Allocation (js/portfolio.js), in this order.
+var FUND_GROUPS = [['SSF','SSF'], ['RMF','RMF'], ['ThaiESG','ThaiESG'], ['Other','Other mutual funds']];
+function fundGroupLabel(g) { for (var i = 0; i < FUND_GROUPS.length; i++) if (FUND_GROUPS[i][0] === g) return FUND_GROUPS[i][1]; return g; }
+// A fund's group: the one set by hand on the fund, else from its name and symbol (KTSTPLUS-SSF, KT-VIETNAM RMF, KTESGSI-ThaiESG…).
+function fundGroupAuto(h) {
+  var s = (h.name || '') + ' ' + (h.symbol || '');
+  return /THAI[\s-]?ESG/i.test(s) ? 'ThaiESG' : /RMF/i.test(s) ? 'RMF' : /SSF/i.test(s) ? 'SSF' : 'Other';
+}
+function fundGroup(h) { return h.fundGroup || fundGroupAuto(h); }
+
 // A holding that is still held (or was added with no entries yet) belongs on the list; closed ones don't.
 function holdingIsOpen(h) { return h.quantity > 0 || !(h.txns && h.txns.length); }
 
@@ -38,7 +48,16 @@ function holdingGroups(holdings, mode, brokers) {
 function groupsByType(open) {
   var by = {}, list = GROUP_KINDS.map(function(k){ return (by[k[0]] = newGroup('type:' + k[0], k[1])); });
   open.forEach(function(h){ addToGroup(by[h.kind] || by.other, groupItem(h, h.quantity)); });
-  return finishGroups(list);
+  return finishGroups(list).map(function(g) {
+    if (g.key === 'type:fund') g.subs = fundSubGroups(g.items);
+    return g;
+  });
+}
+// The sub-groups of Mutual funds: [] when no fund is in a tax type (one "Other mutual funds" heading would say nothing).
+function fundSubGroups(items) {
+  var by = {}, list = FUND_GROUPS.map(function(f){ return (by[f[0]] = newGroup('fund:' + f[0], f[1])); });
+  items.forEach(function(it){ addToGroup(by[fundGroup(it.h)] || by.Other, it); });
+  return by.Other.count === items.length ? [] : finishGroups(list);
 }
 
 // Where each holding is held: { <holding id>: { <broker name or "">: quantity } } ("" = no broker).

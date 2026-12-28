@@ -10,8 +10,8 @@
 //                        PriceSource = where CurrentPrice came from: market (refresh, switch value), manual (typed), trade (last buy/sale: a placeholder)
 //                        | InterestRate (% a year) | MaturityDate | Bank   — fixed deposits only (kind "deposit"): the amount is the
 //                        quantity at ฿1 a unit, and its value adds simple interest from the deposit date to today (to maturity at most).
-//                        | FundGroup = a mutual fund's allocation group set by hand: SSF, RMF, ThaiESG or Other (empty = the app
-//                        works it out from the name and symbol, fundGroup in js/portfolio.js)
+//                        | FundGroup = a mutual fund's group (Allocation, home screen) set by hand: SSF, RMF, ThaiESG or Other (empty = the app
+//                        works it out from the name and symbol, fundGroup in js/grouping.js)
 //                        Kind "pvd" (provident fund): CurrentPrice is the BALANCE on PriceDate from the fund's statement (not a price
 //                        per unit), Unit "baht"; its buys are contributions with Quantity = Amount. See src/21_pvd.gs.
 //    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue | Contributor
