@@ -98,3 +98,80 @@ test('money added later earns interest from its own date; a withdrawal takes the
   assert.equal(h.depositStart, '2026-12-11'); near(h.realized, 1000);
   near(h.value, 50000 * (1 + 0.02 * 10 / 365), 'what is left is the later money');
 });
+
+const renew = (b, h, extra) => b.api(Object.assign({ action: 'renewDeposit', holdingId: h.id, termEnd: h.maturityDate, interest: 2000, interestRate: 1.5, maturityDate: '2028-06-21' }, extra || {}));
+
+test('renewing adds the interest to the deposit as profit and starts a new term at the new rate', () => {
+  const b = setup('2027-09-29T03:00:00Z');            // 100 days after the first maturity
+  b.add();
+  let h = b.holding('KBank 12m');
+  assert.equal(h.termStart, '2026-06-21');
+  assert.ok(renew(b, h, { id: 'XR1' }).ok);
+  assert.equal(renew(b, h, { id: 'XR1' }).duplicate, true, 'a retry adds nothing');
+  assert.equal(renew(b, h, { id: 'XR2' }).ok, false, 'another device renewing the same term is refused');
+  h = b.holding('KBank 12m');
+  assert.equal(h.quantity, 102000); near(h.cost, 100000, 'your own money is unchanged');
+  near(h.value, 102000 * (1 + 0.015 * 100 / 365), 'the new rate from the renewal date, on the interest too');
+  near(h.unrealized, h.value - 100000); near(h.realized, 0); near(h.invested, 100000);
+  assert.equal(h.maturityDate, '2028-06-21'); assert.equal(h.interestRate, 1.5); assert.equal(h.bank, 'KBank');
+  assert.equal(h.termStart, '2027-06-21'); assert.equal(h.matured, false);
+  assert.equal(h.txns[0].termRate, 2); assert.equal(h.txns[0].termEnd, '2027-06-21');
+  near(b.api({ action: 'getBrokers' }).other.value, h.value);
+  // taking it all out: the whole profit is realised
+  b.api({ action: 'addHoldingTxn', type: 'sell', holdingId: h.id, quantity: 102000, price: 1, amount: 102500, date: '2027-09-29' });
+  near(b.holding('KBank 12m').realized, 2500);
+});
+
+test('deleting a renewal brings the old term back; only the latest can go', () => {
+  const b = setup('2029-01-01T03:00:00Z');
+  b.add();
+  assert.ok(renew(b, b.holding('KBank 12m'), { id: 'R1' }).ok);
+  assert.ok(renew(b, b.holding('KBank 12m'), { id: 'R2', interest: 1530, interestRate: 1, maturityDate: '2029-06-21' }).ok);
+  assert.match(b.api({ action: 'deleteHoldingTxn', id: 'R1' }).error, /later renewal/);
+  assert.ok(b.api({ action: 'deleteHoldingTxn', id: 'R2' }).ok);
+  let h = b.holding('KBank 12m');
+  assert.equal(h.interestRate, 1.5); assert.equal(h.maturityDate, '2028-06-21'); assert.equal(h.quantity, 102000);
+  assert.ok(b.api({ action: 'deleteHoldingTxn', id: 'R1' }).ok);
+  h = b.holding('KBank 12m');
+  assert.equal(h.interestRate, 2); assert.equal(h.maturityDate, '2027-06-21'); near(h.value, 102000);
+});
+
+test('a renewal is refused before maturity, with a bad date, rate or interest, and for other kinds', () => {
+  const early = setup(); early.add();
+  assert.match(renew(early, early.holding('KBank 12m')).error, /matured yet/);
+  const b = setup('2027-07-01T03:00:00Z'); b.add();
+  const h = b.holding('KBank 12m');
+  assert.match(renew(b, h, { maturityDate: '2027-06-21' }).error, /after 2027-06-21/);
+  assert.match(renew(b, h, { maturityDate: '' }).error, /after/);
+  assert.match(renew(b, h, { interestRate: 150 }).error, /Interest rate/);
+  assert.match(renew(b, h, { interest: -1 }).error, /negative/);
+  assert.equal(b.holding('KBank 12m').txns.length, 1, 'nothing saved');
+  b.api({ action: 'addHoldingTxn', type: 'buy', quantity: 1, price: 30, date: '2026-06-21', holding: { name: 'PTT', kind: 'stock' } });
+  assert.match(renew(b, b.holding('PTT')).error, /fixed deposit/);
+});
+
+test('money added during a term, then a renewal: everything earns from the renewal date', () => {
+  const b = setup('2027-07-01T03:00:00Z'); b.add();
+  const id = b.holding('KBank 12m').id;
+  b.api({ action: 'addHoldingTxn', type: 'buy', holdingId: id, quantity: 50000, price: 1, amount: 50000, date: '2027-03-01' });
+  assert.ok(renew(b, b.holding('KBank 12m'), { interest: 2300 }).ok);
+  near(b.holding('KBank 12m').value, 152300 * (1 + 0.015 * 10 / 365));
+});
+
+test('interest already earned: in the balance, not in the cost; it can be changed later', () => {
+  const b = setup();
+  assert.ok(b.api({ action: 'addHoldingTxn', type: 'buy', quantity: 110000, price: 100000 / 110000, amount: 100000, date: '2026-12-21',
+    holding: { name: 'Coop', kind: 'deposit', interestRate: 2, maturityDate: '2027-06-21', taxFree: true } }).ok);
+  let h = b.holding('Coop');
+  assert.equal(h.quantity, 110000); near(h.value, 110000); near(h.unrealized, 10000);
+  assert.equal(h.earnedBefore, 10000); assert.equal(h.taxFree, true);
+  assert.match(b.api({ action: 'updateHolding', id: h.id, earnedBefore: 110000 }).error, /less than/);
+  assert.ok(b.api({ action: 'updateHolding', id: h.id, earnedBefore: 4000, taxFree: false }).ok);
+  h = b.holding('Coop');
+  near(h.cost, 106000); near(h.value, 110000); near(h.unrealized, 4000); assert.equal(h.taxFree, false); assert.equal(h.interestRate, 2);
+  // a deposit added without it can get it later
+  b.add(); const k = b.holding('KBank 12m');
+  assert.equal(k.taxFree, false); assert.equal(k.earnedBefore, 0);
+  assert.ok(b.api({ action: 'updateHolding', id: k.id, earnedBefore: 5000 }).ok);
+  near(b.holding('KBank 12m').cost, 95000);
+});

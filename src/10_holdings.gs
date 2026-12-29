@@ -16,7 +16,8 @@ function holdingTxnRows() {
       fee: toFloat(d[7]), account: String(d[8] || "").trim(), note: String(d[9] || ""), linkedId: String(d[10] || ""),
       origAmount: toFloat(d[11]), currency: String(d[12] || "").toUpperCase(), feeOrig: toFloat(d[13]), taxOrig: toFloat(d[14]),
       lockUntil: formatDate(d[15]), switchId: String(d[16] || ""), switchValue: toFloat(d[17]),
-      contributor: String(d[18] || "").trim().toLowerCase() === "employer" ? "employer" : "you" };
+      contributor: String(d[18] || "").trim().toLowerCase() === "employer" ? "employer" : "you",
+      termRate: toFloat(d[19]), termEnd: formatDate(d[20]) };
   });
 }
 
@@ -92,7 +93,7 @@ function holdingsData() {
       group: HOLDING_KINDS[kind] || "asset", symbol: String(d[3] || ""), unit: String(d[4] || ""),
       currentPrice: toFloat(d[5]), priceDate: formatDate(d[6]), note: String(d[7] || ""),
       status: String(d[8] || "active"), quoteCurrency: String(d[9] || ""), nextXD: formatDate(d[10]), nextDividend: toFloat(d[11]),
-      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || ""), fundGroup: String(d[16] || "") };
+      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || ""), fundGroup: String(d[16] || ""), taxFree: String(d[17] || "") === "yes" };
   });
   var totals = { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 };
   holdings.forEach(function(h) {
@@ -175,19 +176,24 @@ function holdingInCurrency(h, mine, fx) {
 // else). The value adds simple interest at InterestRate, for each amount from the day IT was deposited to today, and
 // stops at the maturity date: what the bank pays, before the 15% withholding tax. Withdrawing (all or part) is a sale
 // of the amount taken out of the deposit for what the bank paid; the difference is realised profit. A part withdrawal
-// takes the oldest money first (lockedLots). Not a money-rule change: a deposit is an investment like a bond.
+// takes the oldest money first (lockedLots). After a renewal (src/22_deposits.gs) everything earns from the renewal date. Not a money-rule change: a deposit is an investment like a bond.
 function depositValue(h, mine, today) {
   var lots = lockedLots(mine, today).lots, buys = mine.filter(function(t){ return t.type === "buy"; });   // mine: oldest first
   // ฿1 of what is still deposited, with its interest up to a date (the average over the amounts, each from its own day)
+  var renewed = "";                                 // the start of the current term, when it isn't the first
+  mine.forEach(function(t){ if (t.termEnd > renewed) renewed = t.termEnd; });
   var worth = function(to) {
     var qty = 0, value = 0;
     lots.forEach(function(l) {
-      var days = to > l.date ? Math.round((Date.parse(to) - Date.parse(l.date)) / 86400000) : 0;
+      var from = l.date > renewed ? l.date : renewed, days = to > from ? Math.round((Date.parse(to) - Date.parse(from)) / 86400000) : 0;
       qty += l.quantity; value += l.quantity * (1 + (h.interestRate || 0) / 100 * days / 365);
     });
     return qty > 0 ? value / qty : 1;
   };
   h.depositStart = lots.length ? lots[0].date : buys.length ? buys[0].date : "";
+  h.termStart = renewed || (buys.length ? buys[0].date : "");
+  var f = firstDeposit(mine);
+  h.earnedBefore = f ? round2(f.quantity - f.amount) : 0;      // interest from before it was added here
   h.currentPrice = worth(h.maturityDate && h.maturityDate < today ? h.maturityDate : today);
   h.priceDate = today; h.priceSource = "deposit"; h.priceError = "";
   h.maturityPrice = h.maturityDate ? worth(h.maturityDate) : null;
@@ -245,6 +251,11 @@ function setFundGroup(sh, row, p) {
   ensureHeaders(sh, 14, ["InterestRate", "MaturityDate", "Bank", "FundGroup"]);
   sh.getRange(row, 17).setValue(String(p.fundGroup));
 }
+function setTaxFree(sh, row, p) {
+  if (p.taxFree === undefined) return;
+  ensureHeaders(sh, 14, ["InterestRate", "MaturityDate", "Bank", "FundGroup", "TaxFree"]);
+  sh.getRange(row, 18).setValue(p.taxFree ? "yes" : "");
+}
 function addHolding(p) {
   var f = holdingFields(p);
   if (!f.name) return jsonResponse({ ok: false, error: "Name required" });
@@ -253,7 +264,7 @@ function addHolding(p) {
   var bad = f.kind === "deposit" ? depositError(p) : f.kind === "fund" ? fundGroupError(p) : "";
   if (bad) return jsonResponse({ ok: false, error: bad });
   sh.getRange(r, 1, 1, 9).setValues([[id, f.name, f.kind, f.symbol, f.unit, f.price || "", f.price ? todayStr() : "", f.note, "active"]]);
-  if (f.kind === "deposit") setDepositFields(sh, r, p);
+  if (f.kind === "deposit") { setDepositFields(sh, r, p); setTaxFree(sh, r, p); }
   if (f.kind === "fund") setFundGroup(sh, r, p);
   if (f.price) setPriceSource(sh, r, "manual");
   return jsonResponse({ ok: true, id: id });
@@ -265,7 +276,10 @@ function updateHolding(p) {
   var f = holdingFields(Object.assign({ name: cur[1], kind: cur[2], symbol: cur[3], unit: cur[4], currentPrice: cur[5], note: cur[7] }, p));
   var bad = f.kind === "deposit" ? depositError(p) : f.kind === "fund" ? fundGroupError(p) : "";
   if (bad) return jsonResponse({ ok: false, error: bad });
-  if (f.kind === "deposit") setDepositFields(sh, row, p);
+  var hid = String(cur[0]);
+  if (f.kind === "deposit") bad = earnedBeforeError(p, hid);
+  if (bad) return jsonResponse({ ok: false, error: bad });
+  if (f.kind === "deposit") { setDepositFields(sh, row, p); setTaxFree(sh, row, p); setEarnedBefore(p, hid); }
   if (f.kind === "fund") setFundGroup(sh, row, p);
   var priceChanged = p.currentPrice !== undefined && toFloat(p.currentPrice) !== toFloat(cur[5]);
   sh.getRange(row, 7).setNumberFormat("@");
@@ -380,6 +394,9 @@ function deleteHoldingTxn(p) {
   if (String(d[3]) === "buy") {             // can't remove a buy that later sells depend on
     var h = null; holdingsData().holdings.forEach(function(x){ if (x.id === String(d[1])) h = x; });
     if (h && h.quantity + 1e-9 < toFloat(d[4])) return jsonResponse({ ok: false, error: "Delete the later sale first — you'd be holding less than zero" });
+    var t = null; if (h) h.txns.forEach(function(x){ if (x.id === String(d[0])) t = x; });
+    var no = t && t.termEnd ? undoRenewal(h, t) : "";
+    if (no) return jsonResponse({ ok: false, error: no });
   }
   sh.deleteRow(resolveRow(SHEET.HOLDING_TXNS, p));
   return jsonResponse({ ok: true });

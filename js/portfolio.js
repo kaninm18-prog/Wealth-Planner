@@ -149,7 +149,10 @@ function xirr(flows) {                      // flows: [[date, amount]] (− = mo
 function holdingFlows(h, withValue) {
   var f = [];
   h.txns.forEach(function(t) {
-    if (t.type === 'buy') f.push([t.date, -(t.amount + (t.fee || 0))]);
+    if (t.termEnd) return;                                // a deposit's renewal: its interest shows in the value, no money moved
+    // a deposit added with earlier interest in it: the yearly rate counts from its balance that day, not from your own money
+    // (else years of interest would look like a gain made on one day)
+    if (t.type === 'buy') f.push([t.date, -((h.kind === 'deposit' ? Math.max(t.quantity, t.amount) : t.amount) + (t.fee || 0))]);
     else if (t.type === 'sell') f.push([t.date, t.amount - (t.fee || 0)]);
     else if (t.type === 'dividend') f.push([t.date, t.amount]);
   });

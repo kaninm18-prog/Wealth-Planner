@@ -439,7 +439,7 @@ const bootstrap = {
       });
       const dep = await page.evaluate(() => holdingById('HD'));
       const d = await page.locator('#hd-body').innerText();
-      for (const re of [/Deposited\s+฿100,000/i, /Value today\s+฿100,990/i, /\+฿990 interest so far/, /1\.8% a year/, /Matures\s+21 Jun 2027/i, /worth ฿101,800/, /KBank/]) assert.match(d, re);
+      for (const re of [/Deposited\s+฿100,000/i, /Value today\s+฿100,990/i, /\+฿990 interest this term/, /1\.8% a year/, /Matures\s+21 Jun 2027/i, /worth ฿101,800/, /KBank/]) assert.match(d, re);
       assert.equal(await page.locator('#hd-price').count(), 0, 'no price box: the value is worked out');
       assert.match(await page.locator('#hd-history').innerText(), /Deposited/);
       const acts = await page.locator('#hd-actions').innerText();
@@ -478,6 +478,52 @@ const bootstrap = {
       assert.match(await page.locator('#pf-body').innerText(), /Deposits\s+฿100,990/);
       assert.match(await page.locator('#holdings-section').innerText(), /1\.8% a year · matures 21 Jun 2027 · KBank/);
       await page.evaluate(() => { closePortfolio(); holdings.pop(); renderAll(); });
+    });
+    await check(theme + ': a matured deposit: Renew fills in the interest, rate and next date; tax-free and interest already earned', async () => {
+      // adding one that already has interest in it
+      await page.evaluate(() => { window.keepH = holdings; openTrade('buy'); });
+      await page.selectOption('#tr-kind', 'deposit');
+      assert.match(await page.textContent('#tr-hint'), /before 15% tax/);
+      await page.check('#tr-taxfree');
+      assert.doesNotMatch(await page.textContent('#tr-hint'), /15% tax/);
+      await page.fill('#tr-name', 'Coop A'); await page.fill('#tr-amount', '110000'); await page.fill('#tr-earned', '10000');
+      await page.fill('#tr-irate', '1.5'); await page.fill('#tr-maturity', '2027-06-28'); await page.fill('#tr-date', '2026-12-28');
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#trade-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-earned.png') }); }
+      page.calls.length = 0;
+      await page.click('#tr-save');
+      await page.waitForFunction(() => !document.querySelector('#trade-modal.open'));
+      const c = page.calls.find(x => x.action === 'addHoldingTxn');
+      assert.equal(c.quantity, 110000); assert.equal(c.amount, 100000); assert.equal(c.holding.taxFree, true);
+      // a matured one, as the backend sends it
+      const dep = { id: 'HM', name: 'Coop B', kind: 'deposit', group: 'investment', symbol: '', unit: '฿', note: '', quantity: 100000, value: 101000, cost: 90000,
+        unrealized: 11000, realized: 0, dividends: 0, fees: 0, taxWithheld: 0, avgCost: 0.9, priced: true, currentPrice: 1.01, priceDate: '2026-11-20', autoPrice: false, priceSource: 'deposit',
+        invested: 90000, proceeds: 0, firstDate: '2025-12-28', lastDate: '2026-06-28', firstBuy: '2025-12-28', lots: [], lockedQty: 0, freeQty: 100000, interestRate: 2, maturityDate: '2026-06-28',
+        bank: 'Coop', taxFree: false, earnedBefore: 9000, depositStart: '2025-12-28', termStart: '2025-12-28', maturityPrice: 1.01, matured: true,
+        txns: [{ id: 'XM', type: 'buy', date: '2025-12-28', quantity: 1000, price: 0, amount: 0, account: '', fee: 0, note: '', termRate: 2.25, termEnd: '2025-12-28' }] };
+      await page.waitForTimeout(300);
+      await page.evaluate(x => { holdings = holdings.concat([x]); openHolding('HM'); }, dep);
+      const d = await page.locator('#hd-body').innerText();
+      for (const re of [/Deposited\s+฿90,000/i, /balance ฿100,000/, /Total profit\s+\+฿11,000/i, /before 15% tax/]) assert.match(d, re);
+      assert.match(await page.locator('#hd-history').innerText(), /Renewed · interest added[\s\S]*2\.25% a year[\s\S]*\+฿1,000/);
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#holding-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-matured.png') }); }
+      await page.locator('#hd-actions button', { hasText: 'Renew' }).click();
+      assert.equal(await page.inputValue('#rn-interest'), '850', 'after 15% tax');
+      assert.equal(await page.inputValue('#rn-rate'), '2'); assert.equal(await page.inputValue('#rn-maturity'), '2026-12-28', 'another six months');
+      await page.fill('#rn-interest', '900'); await page.fill('#rn-rate', '1.5');
+      assert.match(await page.textContent('#rn-hint'), /New balance: ฿100,900/);
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#renew-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-deposit-renew.png') }); }
+      page.calls.length = 0;
+      await page.click('#rn-save');
+      await page.waitForFunction(() => !document.querySelector('#renew-modal.open'));
+      const r = page.calls.find(x => x.action === 'renewDeposit');
+      assert.deepEqual({ h: r.holdingId, end: r.termEnd, i: r.interest, rate: r.interestRate, next: r.maturityDate }, { h: 'HM', end: '2026-06-28', i: 900, rate: '1.5', next: '2026-12-28' });
+      assert.deepEqual(await page.evaluate(x => [expectedInterest(Object.assign({}, x, { taxFree: true })), nextMaturity(Object.assign({}, x, { termStart: '2026-03-31', maturityDate: '2026-08-31' })),
+        nextMaturity(Object.assign({}, x, { termStart: '2026-01-05', maturityDate: '2026-07-05' }))], dep), [1000, '2027-01-31', '2027-01-05']);
+      await page.waitForFunction(() => !holdingById('HM'));
+      await page.evaluate(() => { closeModal('holding-modal'); holdings = keepH; renderAll(); });
     });
     await check(theme + ': Allocation splits mutual funds into SSF, RMF, ThaiESG and the rest, each with its own target; the group can be set per fund', async () => {
       await page.evaluate(() => {

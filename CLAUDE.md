@@ -32,6 +32,7 @@ New buys/sales/dividends, trades and fund switches made offline are queued and s
 - Provident fund: a holding of kind `pvd` (`src/21_pvd.gs`, `js/pvd.js`). Its value is the statement balance (Holdings CurrentPrice + PriceDate)
   plus contributions dated after it; contributions are buys with Quantity = Amount and a `Contributor` (you / employer). It is exported as its
   own `_Export_Values` row "Provident fund", so Money Tracker only counts it if an account there is linked to it. Can't be sold here (v1).
+- Fixed deposit: kind `deposit` (`src/22_deposits.gs`, `js/deposits.js`). Quantity = its balance, cost = your own money. A renewal is a buy with Amount 0 and Quantity = the interest added (`TermEnd` set); each term keeps its own rate.
 - RMF buys (`lockRule: "rmf"`) are locked until the **later** of the 55th birthday and 5 years after the fund's **first** buy, carried through fund switches (`rmfUnlockDate`, `firstBuyDates`, `src/10_holdings.gs`); the birth date is the Script Property `BIRTH_DATE`, set in Settings, held in memory only while unlocked. Saved `LockUntil` dates are never rewritten.
 
 ## Working on the code

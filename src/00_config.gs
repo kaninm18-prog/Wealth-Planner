@@ -5,17 +5,19 @@
 //  Sheets (tabs are created with their headers the first time they are used).
 //  Holdings, HoldingTxns, Trades, AllocationTargets and _Prices have Money Tracker's layout,
 //  so the tabs can be copied across as they are (plan step 5). Never reorder these columns.
-//  HoldingTxns has extra columns at the end (FeeOrig C3, TaxOrig C6, LockUntil, SwitchId, SwitchValue, Contributor), so it stays a superset of Money Tracker's.
+//  HoldingTxns has extra columns at the end (FeeOrig C3, TaxOrig C6, LockUntil, SwitchId, SwitchValue, Contributor, TermRate, TermEnd), so it stays a superset of Money Tracker's.
 //    Holdings          → Id | Name | Kind | Symbol | Unit | CurrentPrice (THB/unit) | PriceDate | Note | Status | QuoteCurrency | NextXD | NextDividend (per unit) | PriceSource
 //                        PriceSource = where CurrentPrice came from: market (refresh, switch value), manual (typed), trade (last buy/sale: a placeholder)
 //                        | InterestRate (% a year) | MaturityDate | Bank   — fixed deposits only (kind "deposit"): the amount is the
 //                        quantity at ฿1 a unit, and its value adds simple interest from the deposit date to today (to maturity at most).
 //                        | FundGroup = a mutual fund's group (Allocation, home screen) set by hand: SSF, RMF, ThaiESG or Other (empty = the app
 //                        works it out from the name and symbol, fundGroup in js/grouping.js)
+//                        | TaxFree = "yes" on a fixed deposit whose interest isn't taxed (empty = 15% withheld)
 //                        Kind "pvd" (provident fund): CurrentPrice is the BALANCE on PriceDate from the fund's statement (not a price
 //                        per unit), Unit "baht"; its buys are contributions with Quantity = Amount. See src/21_pvd.gs.
-//    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue | Contributor
+//    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue | Contributor | TermRate | TermEnd
 //                        Contributor = on a provident-fund contribution: "you" or "employer" (empty = you).
+//                        TermRate/TermEnd = on a fixed deposit's renewal (a buy with Amount 0): the rate and end of the term that ended. See src/22_deposits.gs.
 //                        Account = the broker's name (plain text). LinkedId is kept for the layout but stays empty here:
 //                        fees and dividends are not copied into Expenses/Income (those tabs don't exist in this app).
 //                        OrigAmount/Currency = the exact amount in a foreign currency, e.g. USD paid/received.
@@ -68,8 +70,8 @@ var SHEET = {
 
 // Column headers for each tab, written when a tab is first created.
 var HEADERS = {};
-HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource","InterestRate","MaturityDate","Bank","FundGroup"];
-HEADERS[SHEET.HOLDING_TXNS] = ["Id","HoldingId","Date","Type","Quantity","Price","Amount","Fee","Account","Note","LinkedId","OrigAmount","Currency","FeeOrig","TaxOrig","LockUntil","SwitchId","SwitchValue","Contributor"];
+HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource","InterestRate","MaturityDate","Bank","FundGroup","TaxFree"];
+HEADERS[SHEET.HOLDING_TXNS] = ["Id","HoldingId","Date","Type","Quantity","Price","Amount","Fee","Account","Note","LinkedId","OrigAmount","Currency","FeeOrig","TaxOrig","LockUntil","SwitchId","SwitchValue","Contributor","TermRate","TermEnd"];
 HEADERS[SHEET.TRADES]       = ["Id","Ticket","Symbol","Side","Volume","OpenTime","OpenPrice","CloseTime","ClosePrice","Commission","Swap","Profit","Account","Note","Currency"];
 HEADERS[SHEET.TARGETS]      = ["Class","TargetPct"];
 HEADERS[SHEET.RETIREMENT]   = ["Id","Name","Inputs","SavedAt"];
