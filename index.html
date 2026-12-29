@@ -115,6 +115,8 @@
           <div class="form-group" style="flex:1"><label class="form-label">Maturity date</label><input type="date" class="form-control" id="hd-maturity"></div>
         </div>
         <div class="form-group"><label class="form-label">Bank</label><input type="text" class="form-control" id="hd-bank"></div>
+        <div class="form-group"><label class="form-label" for="hd-earned">Interest already earned, included in the first amount (฿, optional)</label><input type="number" class="form-control" id="hd-earned" inputmode="decimal" step="any" placeholder="From earlier terms"></div>
+        <label class="rt-chk" style="margin-bottom:12px"><input type="checkbox" id="hd-taxfree"> Tax-free interest (e.g. a savings cooperative)</label>
       </div>
       <div class="form-group"><label class="form-label">Note</label><input type="text" class="form-control" id="hd-note"></div>
       <button class="btn btn-primary btn-sm" onclick="saveHoldingDetails()">Save details</button>
@@ -125,6 +127,24 @@
     <button class="btn btn-ghost" id="hd-delete" onclick="deleteHolding()">Delete this holding</button>
     <div style="height:8px"></div>
     <button class="btn btn-ghost" onclick="closeModal('holding-modal')">Close</button>
+  </div>
+</div>
+
+<!-- ══ Renew a fixed deposit Modal (js/deposits.js) ══ -->
+<div class="modal-overlay" id="renew-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="rn-title">Renew</div>
+    <div class="form-group"><label class="form-label" for="rn-interest">Interest paid (฿)</label>
+      <input type="number" class="form-control" id="rn-interest" inputmode="decimal" step="any" oninput="renewHint()"></div>
+    <div class="fx-hint" id="rn-hint" style="display:block;margin:-4px 0 10px"></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:1"><label class="form-label" for="rn-rate">New rate (% a year)</label><input type="number" class="form-control" id="rn-rate" inputmode="decimal" step="any"></div>
+      <div class="form-group" style="flex:1"><label class="form-label" for="rn-maturity">Next maturity date</label><input type="date" class="form-control" id="rn-maturity"></div>
+    </div>
+    <button class="btn btn-primary" id="rn-save" onclick="saveRenew()">Renew</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-ghost" onclick="closeModal('renew-modal')">Cancel</button>
   </div>
 </div>
 
@@ -173,6 +193,8 @@
           <div class="form-group" style="flex:1"><label class="form-label">Maturity date</label><input type="date" class="form-control" id="tr-maturity"></div>
         </div>
         <div class="form-group"><label class="form-label">Bank</label><input type="text" class="form-control" id="tr-bank" placeholder="e.g. KBank, SCB"></div>
+        <div class="form-group"><label class="form-label" for="tr-earned">Interest already earned, included in the amount (฿, optional)</label><input type="number" class="form-control" id="tr-earned" inputmode="decimal" step="any" placeholder="From earlier terms"></div>
+        <label class="rt-chk" style="margin-bottom:12px"><input type="checkbox" id="tr-taxfree" onchange="tradeFormUpdate()"> Tax-free interest (e.g. a savings cooperative)</label>
       </div>
       <div class="fx-hint" id="tr-symbol-hint" style="display:block;margin:-6px 0 10px">With a symbol, the price updates automatically every day (Thai stocks: add .BK). Gold in oz, baht-weight or grams follows the world gold price automatically (an estimate). Thai mutual funds (type Mutual fund): use the fund's short name, e.g. KFSSF, or SEC:K-USA-A(A) for one class — the daily NAV comes from Finnomena (usually the last business day's), or from the Thai SEC (about 10 days older) when Finnomena has none.</div>
       <div class="form-group" id="tr-unit-group"><label class="form-label">Unit (optional)</label><input type="text" class="form-control" id="tr-unit" placeholder="shares, baht-weight, units"></div>
@@ -421,6 +443,7 @@
 <script src="js/grouping.js"></script>
 <script src="js/holdings.js"></script>
 <script src="js/pvd.js"></script>
+<script src="js/deposits.js"></script>
 <script src="js/portfolio.js"></script>
 <script src="js/retire.js"></script>
 <script src="js/retirement.js"></script>

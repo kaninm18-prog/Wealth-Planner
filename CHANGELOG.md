@@ -2,6 +2,10 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-29
+- Fixed deposits: **Renew**. When a deposit matures and the bank rolls it over, open it and tap Renew: the interest (an estimate, change it to match your statement), the rate and the next maturity date are filled in. The interest is added to the deposit and counts as profit; the history keeps each term's rate.
+- Fixed deposits: **Tax-free interest**, for a savings cooperative, and **Interest already earned**, for a deposit that already had interest in it when you added it. Both are on the add form and under Edit.
+
 ## 2026-12-28
 - **Home screen:** by Type, Mutual funds is now split into **SSF**, **RMF**, **ThaiESG** and **Other mutual funds**, each with its total and gain or loss; tap a heading to fold it. It uses the same groups as Allocation. To change one: open the fund → Edit → **Fund group** (was "Group in Allocation").
 - **Allocation:** mutual funds are split into **SSF**, **RMF**, **ThaiESG** and **Other mutual funds**, each with its own row and target. The app sorts a fund by its name and symbol; to change it, open the fund → Edit → **Group in Allocation**. A target you had set for Mutual funds now belongs to Other mutual funds only, so check your targets.

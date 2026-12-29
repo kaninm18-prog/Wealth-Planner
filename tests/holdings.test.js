@@ -22,9 +22,9 @@ test('tabs have Money Tracker\'s columns, so they can be copied across as they a
   buyNew('PTT', 'stock', 1, 30, 'Broker', '2026-01-10');
   api({ action: 'setTargets', targets: { Gold: 20 } });
   assert.deepEqual([...sheets.Holdings.rows[0]], ['Id', 'Name', 'Kind', 'Symbol', 'Unit', 'CurrentPrice', 'PriceDate', 'Note', 'Status',
-    'QuoteCurrency', 'NextXD', 'NextDividend', 'PriceSource', 'InterestRate', 'MaturityDate', 'Bank', 'FundGroup']);
+    'QuoteCurrency', 'NextXD', 'NextDividend', 'PriceSource', 'InterestRate', 'MaturityDate', 'Bank', 'FundGroup', 'TaxFree']);
   assert.deepEqual([...sheets.HoldingTxns.rows[0]], ['Id', 'HoldingId', 'Date', 'Type', 'Quantity', 'Price', 'Amount', 'Fee', 'Account', 'Note',
-    'LinkedId', 'OrigAmount', 'Currency', 'FeeOrig', 'TaxOrig', 'LockUntil', 'SwitchId', 'SwitchValue', 'Contributor']);
+    'LinkedId', 'OrigAmount', 'Currency', 'FeeOrig', 'TaxOrig', 'LockUntil', 'SwitchId', 'SwitchValue', 'Contributor', 'TermRate', 'TermEnd']);
   assert.deepEqual([...sheets.AllocationTargets.rows[0]], ['Class', 'TargetPct']);
 });
 

@@ -48,3 +48,14 @@ test('the group set by hand is saved in its own column; other edits keep it; an 
   assert.ok(b.api({ action: 'updateHolding', id: h().id, fundGroup: '' }).ok);
   assert.equal(h().fundGroup, '', 'back to automatic');
 });
+
+test('yearly return of a deposit counts from its balance when added, not from your own money; a renewal is no cash flow', () => {
+  ctx.todayStr = () => '2027-06-21';
+  const h = { kind: 'deposit', quantity: 112000, value: 112000, txns: [
+    { type: 'buy', date: '2027-06-01', quantity: 2000, amount: 0, termEnd: '2027-06-01' },
+    { type: 'buy', date: '2026-06-21', quantity: 110000, amount: 100000, termEnd: '' }] };
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.holdingFlows(h, true))), [['2026-06-21', -110000], ['2027-06-21', 112000]]);
+  const p = ctx.holdingPerf(h);
+  assert.equal(p.gain, 12000, 'the profit still includes the earlier interest');
+  assert.ok(Math.abs(p.irr - 2000 / 110000) < 0.001, 'about 1.8% a year, got ' + p.irr);
+});
