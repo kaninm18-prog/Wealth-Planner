@@ -113,3 +113,39 @@ test('extra payment and refinance: interest and months saved', () => {
   const pay = L.paymentFor(3000000, 3.6, 120);
   near(L.schedule(3000000, 3.6, pay).months, 120, 0);
 });
+
+// ── paid through the payroll: Money Tracker's _Export_LoanPayments pre-fills the card ──
+const { MONEY_ID } = require('./harness');
+const LOAN_HEAD = ['Id', 'Date', 'Loan', 'Part', 'Amount'];
+test('the card is pre-filled from what Money Tracker\'s salary paid that month (payment and the company-paid interest)', () => {
+  const b = setup();
+  b.props.MONEY_SHEET_ID = MONEY_ID;
+  b.api(Object.assign({ action: 'saveLoan', id: 'L1' }, MORTGAGE));
+  b.money.setTab('_Export_LoanPayments', LOAN_HEAD, [
+    ['Isal1-D5', '2026-11-25', 'kbank MORTGAGE ', 'payment', 21000],          // name matched without regard to capitals or spaces
+    ['Isal1-D6', '2026-11-25', 'KBank mortgage', 'interest', 8875.5],
+    ['Ix-D1', '2026-11-25', 'Other loan', 'payment', 999],
+    ['Isal2-D5', '2026-12-25', 'KBank mortgage', 'payment', 21000]]);
+  let p = b.loan().pending;
+  assert.equal(p.date, '2026-11-25');
+  assert.equal(p.payment, 21000); assert.equal(p.interest, 8875.5); near(p.balance, 3000000 + 8875.5 - 21000);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.fromMoney)), { date: '2026-11-25', interestKnown: true });
+  b.api({ action: 'addLoanPayment', loanId: 'L1', date: p.date, payment: p.payment, interest: p.interest, balance: p.balance });
+  // December: payroll sent only the payment → the interest is the estimate
+  p = b.loan().pending;
+  assert.equal(p.payment, 21000); near(p.interest, Math.round((3000000 + 8875.5 - 21000) * 0.036 / 12 * 100) / 100);
+  assert.equal(p.fromMoney.interestKnown, false);
+});
+
+test('no export, a wrong layout or no row that month: the estimate as before', () => {
+  const b = setup();
+  b.props.MONEY_SHEET_ID = MONEY_ID;
+  b.api(Object.assign({ action: 'saveLoan', id: 'L1' }, MORTGAGE));
+  assert.equal(b.loan().pending.payment, 20000); assert.equal(b.loan().pending.fromMoney, undefined);
+  b.money.setTab('_Export_LoanPayments', ['Id', 'When', 'Loan', 'Part', 'Amount'], [['x', '2026-11-25', 'KBank mortgage', 'payment', 21000]]);
+  assert.equal(b.loan().pending.payment, 20000, 'unexpected columns are not read');
+  b.money.setTab('_Export_LoanPayments', LOAN_HEAD, [['x', '2026-10-25', 'KBank mortgage', 'payment', 21000]]);
+  assert.equal(b.loan().pending.payment, 20000, 'another month');
+  b.money.broken = true;
+  assert.equal(b.loan().pending.payment, 20000, 'Money Tracker unreadable');
+});

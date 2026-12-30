@@ -131,7 +131,7 @@ function createBackend(opts) {
 
   // Like the app: one POST per call. Memo/caches are per request in Apps Script, so reset them.
   function reset() {
-    vm.runInContext('_ss = null; _sheetMemo = {}; _fmtMemo = {}; _readCache = null; _moneyFlows = undefined;', context);
+    vm.runInContext('_ss = null; _sheetMemo = {}; _fmtMemo = {}; _readCache = null; _moneyFlows = undefined; _moneyLoans = undefined;', context);
   }
   // A time-based trigger (e.g. dailyRefresh) is its own execution too
   function run(fn) { reset(); return context[fn](); }
