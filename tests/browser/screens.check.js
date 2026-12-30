@@ -630,6 +630,12 @@ const bootstrap = {
       const w = await page.locator('#ln-plan-out').innerText();
       assert.match(w, /Interest saved/); assert.match(w, /sooner/);
       assert.match(await page.locator('#ln-schedule').innerText(), /with the what-if/i);
+      await page.fill('#lp-extra', '');
+      await page.fill('#lp-lump', '500000');
+      const lw = await page.locator('#ln-plan-out').innerText();
+      assert.match(lw, /Interest saved/); assert.match(lw, /sooner/);
+      assert.match(lw, /Or keep the same end date: the lump sum alone brings the payment to about ฿[\d,.]+ a month/);
+      await page.fill('#lp-lump', '');
       assert.equal(await page.inputValue('#ln-rate'), '3.6');
       await fits(page);
       if (SHOTS) { await page.waitForTimeout(400); await page.locator('#loan-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-loan-detail.png') }); }

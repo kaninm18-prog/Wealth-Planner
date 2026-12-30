@@ -5,11 +5,12 @@ var LoanCalc = (function () {
   var MAX = 1200;                                   // 100 years: a payment that never pays it off stops here
   function r2(n) { return Math.round(n * 100) / 100; }
 
-  // Month by month until the balance is 0. o: { extra (more each month), atMonth + newRate / newPayment (from that
-  // month on, e.g. when a fixed rate ends or after a refinance) }.
+  // Month by month until the balance is 0. o: { lump (a one-off amount paid now, before the next payment),
+  // extra (more each month), atMonth + newRate / newPayment (from that month on, e.g. when a fixed rate ends or after a refinance) }.
   function schedule(balance, rate, payment, o) {
     o = o || {};
-    var rows = [], bal = balance, totalI = 0, totalP = 0;
+    var lump = Math.min(balance, Math.max(0, o.lump || 0));
+    var rows = [], bal = r2(balance - lump), totalI = 0, totalP = lump;
     for (var n = 1; n <= MAX && bal > 0.004; n++) {
       var late = o.atMonth && n > o.atMonth;
       var r = late && isFinite(o.newRate) ? o.newRate : rate;
@@ -43,5 +44,13 @@ var LoanCalc = (function () {
     y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
     return y + '-' + (m < 9 ? '0' : '') + (m + 1);
   }
-  return { schedule: schedule, whatIf: whatIf, paymentFor: paymentFor, addMonthsStr: addMonthsStr };
+  // A lump sum now, keeping the same payoff date instead: the lower monthly payment and the interest saved that way
+  function lumpKeepTerm(balance, rate, payment, lump) {
+    var base = schedule(balance, rate, payment), rest = r2(balance - Math.min(balance, lump));
+    if (!base.ok || !(lump > 0)) return { ok: false };
+    if (rest <= 0) return { ok: true, payment: 0, savedInterest: base.totalInterest };
+    var pay = paymentFor(rest, rate, base.months), s = schedule(rest, rate, pay);
+    return s.ok ? { ok: true, payment: pay, savedInterest: r2(base.totalInterest - s.totalInterest) } : { ok: false };
+  }
+  return { schedule: schedule, whatIf: whatIf, paymentFor: paymentFor, lumpKeepTerm: lumpKeepTerm, addMonthsStr: addMonthsStr };
 })();
