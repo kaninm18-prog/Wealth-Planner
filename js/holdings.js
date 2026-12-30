@@ -459,7 +459,8 @@ function openTrade(type, holdingId) {
   sel.value = holdingId || '';
   document.getElementById('tr-kind').innerHTML = kindOptions();
   document.getElementById('tr-currency').innerHTML = TRADE_CURS.map(function(c){ return '<option value="' + c + '">' + c + '</option>'; }).join('');
-  ['tr-name','tr-symbol','tr-unit','tr-qty','tr-price','tr-amount','tr-fee','tr-note','tr-lock','tr-irate','tr-maturity','tr-bank','tr-earned'].forEach(function(i){ document.getElementById(i).value = ''; });
+  ['tr-name','tr-symbol','tr-unit','tr-qty','tr-price','tr-amount','tr-fee','tr-note','tr-lock','tr-irate','tr-maturity','tr-bank','tr-earned','tr-propvalue'].forEach(function(i){ document.getElementById(i).value = ''; });
+  document.getElementById('tr-propretire').checked = false;
   document.getElementById('tr-amount').dataset.touched = '';
   document.getElementById('tr-taxfree').checked = false;
   document.getElementById('tr-kind').value = 'gold';
@@ -545,6 +546,7 @@ function tradeFormUpdate() {
   document.getElementById('tr-symbol-group').style.display = dep ? 'none' : '';
   document.getElementById('tr-symbol-hint').style.display = dep ? 'none' : 'block';
   document.getElementById('tr-deposit').style.display = dep && isNew ? '' : 'none';
+  document.getElementById('tr-property').style.display = kind === 'property' && isNew ? '' : 'none';
   document.getElementById('tr-cur-row').style.display = dep ? 'none' : 'flex';
   document.getElementById('tr-fee-group').style.display = dep ? 'none' : '';
   if (dep && tradeCur() !== 'THB') setTradeCurrency('THB');            // a Thai bank deposit is in baht
@@ -634,6 +636,11 @@ function saveTrade() {
     note: document.getElementById('tr-note').value.trim(), id: newClientId(div ? 'WD' : 'X') };   // WD: exported to Money Tracker (C8)
   if (!h) payload.holding = { name: document.getElementById('tr-name').value.trim(), kind: kind,
     symbol: document.getElementById('tr-symbol').value, unit: asset ? '' : (document.getElementById('tr-unit').value.trim() || kindInfo(kind)[4]) };
+  if (!h && kind === 'property') {          // a new property: today's value and "counts for retirement" right away
+    var pv = parseFloat(document.getElementById('tr-propvalue').value);
+    if (pv > 0) payload.holding.currentPrice = pv;
+    payload.holding.forRetirement = document.getElementById('tr-propretire').checked;
+  }
   if (!h && dep) {
     payload.holding.interestRate = document.getElementById('tr-irate').value; payload.holding.maturityDate = document.getElementById('tr-maturity').value;
     payload.holding.bank = document.getElementById('tr-bank').value.trim();

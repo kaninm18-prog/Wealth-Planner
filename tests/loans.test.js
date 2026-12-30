@@ -149,3 +149,12 @@ test('no export, a wrong layout or no row that month: the estimate as before', (
   b.money.broken = true;
   assert.equal(b.loan().pending.payment, 20000, 'Money Tracker unreadable');
 });
+
+test('a new property can get its current value and "counts for retirement" from the add form', () => {
+  const b = setup();
+  b.api({ action: 'addHoldingTxn', type: 'buy', quantity: 1, price: 4000000, amount: 4000000, date: '2020-01-01',
+    holding: { name: 'Condo', kind: 'property', currentPrice: 4500000, forRetirement: true } });
+  const h = b.api({ action: 'getHoldings' }).holdings.find(x => x.name === 'Condo');
+  assert.equal(h.value, 4500000); assert.equal(h.cost, 4000000); assert.equal(h.unrealized, 500000);
+  assert.equal(h.priceSource, 'manual'); assert.equal(h.forRetirement, true);
+});

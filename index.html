@@ -188,6 +188,11 @@
         <div class="form-group" style="flex:1"><label class="form-label">Type</label><select class="form-control" id="tr-kind" onchange="tradeFormUpdate()"></select></div>
         <div class="form-group" style="flex:1" id="tr-symbol-group"><label class="form-label">Symbol (optional)</label><input type="text" class="form-control" id="tr-symbol" placeholder="PTT.BK, NASDAQ:AAPL, KFSSF"></div>
       </div>
+      <div id="tr-property" style="display:none">
+        <div class="form-group"><label class="form-label">Current value (฿, optional)</label><input type="number" class="form-control" id="tr-propvalue" inputmode="decimal" step="any" placeholder="Empty = what you paid"></div>
+        <label class="rt-chk" style="margin-bottom:8px"><input type="checkbox" id="tr-propretire"> Counts for retirement</label>
+        <div class="pf-note" style="margin:-4px 0 10px">On for a rental or a place you will sell; off for the home you live in. You can change both later on the property's screen.</div>
+      </div>
       <div id="tr-deposit" style="display:none">
         <div style="display:flex;gap:10px">
           <div class="form-group" style="flex:1"><label class="form-label">Interest rate (% a year)</label><input type="number" class="form-control" id="tr-irate" inputmode="decimal" step="any" placeholder="e.g. 1.8"></div>

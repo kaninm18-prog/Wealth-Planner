@@ -571,6 +571,23 @@ const bootstrap = {
       assert.equal(await page.locator('#hd-fundgroup-group').isVisible(), false, 'only for mutual funds');
       await page.evaluate(() => { closeModal('holding-modal'); holdings = keepHoldings; portfolioMeta.targets = keepTargets; renderAll(); });
     });
+    await check(theme + ': a new property: the add form takes its current value and "counts for retirement"', async () => {
+      await page.evaluate(() => openTrade('buy'));
+      await page.selectOption('#tr-kind', 'property');
+      assert.equal(await page.locator('#tr-property').isVisible(), true);
+      await page.fill('#tr-name', 'Condo'); await page.fill('#tr-amount', '4000000'); await page.fill('#tr-propvalue', '4500000');
+      await page.check('#tr-propretire');
+      page.calls.length = 0;
+      await page.click('#tr-save');
+      await page.waitForFunction(() => !document.querySelector('#trade-modal.open'));
+      const c = page.calls.find(x => x.action === 'addHoldingTxn');
+      assert.deepEqual({ kind: c.holding.kind, value: c.holding.currentPrice, retire: c.holding.forRetirement, qty: c.quantity, amount: c.amount },
+        { kind: 'property', value: 4500000, retire: true, qty: 1, amount: 4000000 });
+      await page.evaluate(() => openTrade('buy'));
+      await page.selectOption('#tr-kind', 'stock');
+      assert.equal(await page.locator('#tr-property').isVisible(), false, 'only for a property');
+      await page.evaluate(() => closeModal('trade-modal'));
+    });
     await check(theme + ': loans: net worth, the monthly card (pre-filled, correctable), the planner, property equity, allocation and retirement', async () => {
       const inject = () => page.evaluate(() => {
         holdings.push({ id: 'HP', name: 'SecretCondoQQQ', kind: 'property', group: 'asset', symbol: '', unit: '', note: '', quantity: 1, value: 4500000, cost: 4000000,
