@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════
 // Shown in Settings so you can tell whether the phone has the latest update.
 // Bump with every release: the date of the newest CHANGELOG.md heading (add .2, .3 for more the same day).
-var APP_VERSION = '2026.12.29';
+var APP_VERSION = '2026.12.30';
 // Storage keys start with "wealth": Money Tracker lives on the same github.io address and shares localStorage.
 // The URL is kept in plain text (it is useless without the token). The token is only in memory while the app is
 // unlocked; at rest it is in the encrypted vault (js/lock.js). Starting, locking and unlocking: js/lockscreen.js.
@@ -190,6 +190,7 @@ function loadAll() {
     else if (journalOn && !trades) loadTrades();      // backend from before the trading journal moved here (3b)
     setBrokers(d.brokers);                            // backend from before step 3d: no brokers section
     setRetirement(d.retirement);                      // undefined from a backend without the planner
+    setLoans(d.loans);                                // undefined from a backend without loans
     loaded = true;
     renderAll();
   }).catch(function() {
@@ -204,16 +205,17 @@ function clearAppData() {
   queueMem = []; flushing = null; queueWrites = Promise.resolve(); updateSyncNote();
   brokerData = null; editBrokerName = null; openHoldingId = null; holdCollapsed = {}; pvdEditId = null;
   trades = null; tradesLoading = false; journalOn = true; tjPending = null; packPending = null;
-  clearRetirement();
+  clearRetirement(); clearLoans();
   portfolioMeta = { targets: {}, benchmarkSymbol: 'INDEXBKK:SET', benchmark: null, birthDate: '', tradeCount: 0 };
   document.getElementById('settings-birth').value = '';
   document.getElementById('backup-status').textContent = '';
   document.querySelectorAll('.modal-overlay.open, .annual-modal-overlay.open').forEach(function(m){ m.classList.remove('open'); });
   ['header-total-sub', 'home-totals', 'brokers-section', 'hd-title', 'hd-body', 'hd-actions', 'hd-history', 'hd-fundgroup', 'rn-title', 'rn-hint', 'bk-body', 'bk-title',
-    'pf-body', 'pack-summary', 'tji-summary', 'broker-list', 'tr-holding', 'tr-lock-warn', 'tr-hint', 'sw-from', 'sw-to', 'sw-preview', 'pvd-title', 'pvd-hint'].forEach(function(id) {
+    'pf-body', 'pack-summary', 'tji-summary', 'broker-list', 'tr-holding', 'tr-lock-warn', 'tr-hint', 'sw-from', 'sw-to', 'sw-preview', 'pvd-title', 'pvd-hint', 'loans-section', 'ln-body', 'ln-title', 'ln-property', 'ln-start-hint'].forEach(function(id) {
     var el = document.getElementById(id); if (el) el.innerHTML = '';
   });
   document.getElementById('header-total').textContent = '฿0';
+  document.getElementById('header-total-label').textContent = 'Total value';
   document.getElementById('home-totals').style.display = 'none';
   document.getElementById('holdings-section').innerHTML = '<div class="loading-wrap"><div class="spinner"></div></div>';
   var st = document.getElementById('home-status'); st.textContent = 'Connecting…'; st.style.display = '';
@@ -223,14 +225,17 @@ function clearAppData() {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   clearTimeout(toastTimer); document.getElementById('toast').classList.remove('show');
 }
-function renderAll() { renderHome(); renderHoldings(); renderBrokers(); renderPortfolio(); }
+function renderAll() { renderHome(); renderHoldings(); renderBrokers(); renderLoans(); renderPortfolio(); }
 function renderHome() {
   var t = holdingTotals;
   // Broker cash counts once Money Tracker's deposits are known (otherwise it would be only −buys + sells)
   var cash = brokerCashThb();
-  document.getElementById('header-total').textContent = fmtMoney(t.value + cash);
+  // With loans the header shows net worth: everything owned − what is still owed (loans count here only, not in Money Tracker)
+  var debt = loansTotal();
+  document.getElementById('header-total-label').textContent = debt ? 'Net worth' : 'Total value';
+  document.getElementById('header-total').textContent = fmtMoney(t.value + cash - debt);
   document.getElementById('header-total-sub').textContent = 'Investments ' + fmtMoney(t.investments) + ' · Assets ' + fmtMoney(t.assets) +
-    (brokerCashKnown() ? ' · Broker cash ' + fmtMoney(cash) : '');
+    (brokerCashKnown() ? ' · Broker cash ' + fmtMoney(cash) : '') + (debt ? ' · Loans −' + fmtMoney(debt) : '');
   var el = document.getElementById('home-totals');
   if (!holdings.length) { el.style.display = 'none'; return; }
   el.style.display = '';

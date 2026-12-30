@@ -2,6 +2,10 @@
 
 One line per change the user would notice. Newest first.
 
+## 2026-12-30
+- **Loans and the debt planner**: add a mortgage or other loan (balance on a date, rate, monthly payment, payment day; link it to a property). Each payment day a card on the home screen is pre-filled with the month's interest, payment and new balance: check it against the bank's statement, correct what differs, then Add (or Skip). Tap a loan to see when it will be paid off, the interest still to pay, a year-by-year schedule, and what paying extra or a new rate from a chosen month (a fixed rate ending, or a refinance with its fee) would save. With a loan, the top of the home screen shows **Net worth** (everything owned − loans); Money Tracker is not changed.
+- **Real estate**: a property now counts in Allocation as **Real estate**, its detail shows its loan and equity, and **Counts for retirement** adds its equity to the Retirement tab's invested assets (on for a rental or a place you'll sell, off for your home). Needs the backend redeployed (it deploys from `main` automatically).
+
 ## 2026-12-29
 - Fixed deposits: **Renew**. When a deposit matures and the bank rolls it over, open it and tap Renew: the interest (an estimate, change it to match your statement), the rate and the next maturity date are filled in. The interest is added to the deposit and counts as profit; the history keeps each term's rate.
 - Fixed deposits: **Tax-free interest**, for a savings cooperative, and **Interest already earned**, for a deposit that already had interest in it when you added it. Both are on the add form and under Edit.

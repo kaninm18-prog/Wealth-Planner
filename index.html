@@ -78,7 +78,7 @@
       </div>
     </div>
     <div class="header-networth" style="cursor:default">
-      <div class="header-networth-label">Total value</div>
+      <div class="header-networth-label" id="header-total-label">Total value</div>
       <div class="header-networth-amount" id="header-total">฿0</div>
       <div class="header-networth-sub" id="header-total-sub"></div>
     </div>
@@ -90,6 +90,7 @@
     <div class="hd-grid" id="home-totals" style="display:none;margin-bottom:6px"></div>
     <div id="holdings-section"><div class="loading-wrap"><div class="spinner"></div></div></div>
     <div id="brokers-section"></div>
+    <div id="loans-section"></div>
   </main>
   <datalist id="broker-list"></datalist>
 </div>
@@ -312,6 +313,41 @@
   </div>
 </div>
 
+<!-- ══ Loan (debt planner) ══ -->
+<div class="modal-overlay" id="loan-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="ln-title">Loan</div>
+    <div id="ln-body"></div>
+    <div class="card-title" id="ln-settings-title" style="margin-top:14px">Settings</div>
+    <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-control" id="ln-name" placeholder="e.g. Condo mortgage" autocomplete="off"></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:1"><label class="form-label">Lender</label><input type="text" class="form-control" id="ln-lender" placeholder="e.g. KBank"></div>
+      <div class="form-group" style="flex:1"><label class="form-label">For property</label><select class="form-control" id="ln-property"></select></div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:1"><label class="form-label">Balance owed (฿)</label><input type="number" class="form-control" id="ln-balance" inputmode="decimal" step="any"></div>
+      <div class="form-group" style="flex:1"><label class="form-label">On date</label><input type="date" class="form-control" id="ln-date"></div>
+    </div>
+    <div class="fx-hint" id="ln-start-hint" style="display:block;margin:-6px 0 10px"></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:1"><label class="form-label">Interest rate (% a year)</label><input type="number" class="form-control" id="ln-rate" inputmode="decimal" step="any"></div>
+      <div class="form-group" style="flex:1"><label class="form-label">Monthly payment (฿)</label><input type="number" class="form-control" id="ln-payment" inputmode="decimal" step="any"></div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:1"><label class="form-label">Payment day</label><input type="number" class="form-control" id="ln-day" inputmode="numeric" min="1" max="31" placeholder="1–31"></div>
+      <div class="form-group" style="flex:1"><label class="form-label">Contract ends (optional)</label><input type="date" class="form-control" id="ln-end"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Note</label><input type="text" class="form-control" id="ln-note"></div>
+    <label class="rt-chk" style="margin-bottom:10px"><input type="checkbox" id="ln-closed"> Closed (paid off or moved to another bank)</label>
+    <button class="btn btn-primary" onclick="saveLoanForm()">Save</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-ghost" id="ln-delete" onclick="deleteLoanForm()">Delete this loan</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-ghost" onclick="closeModal('loan-modal')">Close</button>
+  </div>
+</div>
+
 <!-- ══ Portfolio (full screen) ══ -->
 <div class="annual-modal-overlay" id="portfolio-modal">
   <div class="annual-modal">
@@ -448,6 +484,8 @@
 <script src="js/retire.js"></script>
 <script src="js/retirement.js"></script>
 <script src="js/brokers.js"></script>
+<script src="js/loancalc.js"></script>
+<script src="js/loans.js"></script>
 <script src="js/settings.js"></script>
 </body>
 </html>

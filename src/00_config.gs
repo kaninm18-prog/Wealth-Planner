@@ -13,6 +13,8 @@
 //                        | FundGroup = a mutual fund's group (Allocation, home screen) set by hand: SSF, RMF, ThaiESG or Other (empty = the app
 //                        works it out from the name and symbol, fundGroup in js/grouping.js)
 //                        | TaxFree = "yes" on a fixed deposit whose interest isn't taxed (empty = 15% withheld)
+//                        | ForRetirement = "yes" on a property that counts in the Retirement tab (src/23_loans.gs)
+//    Loans, LoanPayments → the debt planner (src/23_loans.gs). Loans lower net worth here only; not exported to Money Tracker.
 //                        Kind "pvd" (provident fund): CurrentPrice is the BALANCE on PriceDate from the fund's statement (not a price
 //                        per unit), Unit "baht"; its buys are contributions with Quantity = Amount. See src/21_pvd.gs.
 //    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue | Contributor | TermRate | TermEnd
@@ -65,15 +67,19 @@ var SHEET = {
   PRICES:       "_Prices",
   EXPORT_VALUES:    "_Export_Values",
   EXPORT_DIVIDENDS: "_Export_Dividends",
-  RETIREMENT:   "RetirementScenarios"
+  RETIREMENT:   "RetirementScenarios",
+  LOANS:        "Loans",
+  LOAN_PAYMENTS: "LoanPayments"
 };
 
 // Column headers for each tab, written when a tab is first created.
 var HEADERS = {};
-HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource","InterestRate","MaturityDate","Bank","FundGroup","TaxFree"];
+HEADERS[SHEET.HOLDINGS]     = ["Id","Name","Kind","Symbol","Unit","CurrentPrice","PriceDate","Note","Status","QuoteCurrency","NextXD","NextDividend","PriceSource","InterestRate","MaturityDate","Bank","FundGroup","TaxFree","ForRetirement"];
 HEADERS[SHEET.HOLDING_TXNS] = ["Id","HoldingId","Date","Type","Quantity","Price","Amount","Fee","Account","Note","LinkedId","OrigAmount","Currency","FeeOrig","TaxOrig","LockUntil","SwitchId","SwitchValue","Contributor","TermRate","TermEnd"];
 HEADERS[SHEET.TRADES]       = ["Id","Ticket","Symbol","Side","Volume","OpenTime","OpenPrice","CloseTime","ClosePrice","Commission","Swap","Profit","Account","Note","Currency"];
 HEADERS[SHEET.TARGETS]      = ["Class","TargetPct"];
+HEADERS[SHEET.LOANS]        = ["Id","Name","Lender","PropertyId","RatePct","Payment","PaymentDay","StartBalance","StartDate","EndDate","Note","Status"];
+HEADERS[SHEET.LOAN_PAYMENTS] = ["Id","LoanId","Date","Payment","Interest","Balance","Note"];
 HEADERS[SHEET.RETIREMENT]   = ["Id","Name","Inputs","SavedAt"];
 HEADERS[SHEET.BROKERS]      = ["Name","Currency","DividendsTo","Rate","Note","OpeningCash"];
 HEADERS[SHEET.PRICES]       = ["Symbol","Price","Currency"];

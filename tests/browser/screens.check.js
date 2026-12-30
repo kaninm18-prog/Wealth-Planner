@@ -98,6 +98,7 @@ const bootstrap = {
       const ans = body.token !== TOKEN ? { ok: false, auth: true, error: 'unauthorized' }
         : body.action === 'bootstrap' ? bootstrap : body.action === 'setBirthDate' ? { ok: true, birthDate: body.birthDate }
         : body.action === 'saveRetirementScenario' ? { ok: true, id: body.id, savedAt: '2026-12-21T03:00:00Z' }
+        : body.action === 'saveLoan' || body.action === 'addLoanPayment' ? { ok: true, id: body.id }
         : body.action === 'backupNow' ? { ok: true, name: 'Wealth Planner - backup 2026-12-16', last: '2026-12-16' }
         : body.action === 'addHoldingTxn' && body.type === 'sell' && body.quantity > 1000 && body.holdingId !== 'HD' ? { ok: false, error: 'You only hold 100 shares' }
         : { ok: true, updated: [], failed: [], rates: {} };
@@ -570,6 +571,62 @@ const bootstrap = {
       assert.equal(await page.locator('#hd-fundgroup-group').isVisible(), false, 'only for mutual funds');
       await page.evaluate(() => { closeModal('holding-modal'); holdings = keepHoldings; portfolioMeta.targets = keepTargets; renderAll(); });
     });
+    await check(theme + ': loans: net worth, the monthly card (pre-filled, correctable), the planner, property equity, allocation and retirement', async () => {
+      const inject = () => page.evaluate(() => {
+        holdings.push({ id: 'HP', name: 'SecretCondoQQQ', kind: 'property', group: 'asset', symbol: '', unit: '', note: '', quantity: 1, value: 4500000, cost: 4000000,
+          unrealized: 500000, realized: 0, dividends: 0, fees: 0, taxWithheld: 0, avgCost: 4000000, priced: true, currentPrice: 4500000, priceDate: '2026-12-01',
+          autoPrice: false, priceSource: 'manual', invested: 4000000, proceeds: 0, firstDate: '2020-01-01', lastDate: '2020-01-01', firstBuy: '2020-01-01',
+          lots: [], lockedQty: 0, freeQty: 1, forRetirement: true, txns: [{ id: 'XP', type: 'buy', date: '2020-01-01', quantity: 1, price: 4000000, amount: 4000000, account: '', fee: 0, note: '' }] });
+        holdingTotals = Object.assign({}, holdingTotals, { value: holdingTotals.value + 4500000, assets: holdingTotals.assets + 4500000 });
+        setLoans({ ok: true, total: 3000000, loans: [{ id: 'L1', rowIndex: 2, name: 'SecretMortgageMMM', lender: 'KBank', propertyId: 'HP', rate: 3.6, payment: 20000,
+          paymentDay: 25, startBalance: 3000000, startDate: '2026-10-31', endDate: '2045-10-31', note: '', status: 'active', balance: 3000000, balanceDate: '2026-10-31',
+          paidInterest: 0, paidTotal: 0, payments: [], pending: { date: '2026-11-25', payment: 20000, interest: 9000, balance: 2989000, waiting: 2 } }] });
+        renderAll();
+      });
+      const before = await page.evaluate(() => holdingTotals.value + brokerCashThb());
+      await inject();
+      assert.equal(await page.textContent('#header-total-label'), 'Net worth');
+      assert.equal(await page.textContent('#header-total'), await page.evaluate(v => fmtMoney(v), before + 4500000 - 3000000));
+      assert.match(await page.textContent('#header-total-sub'), /Loans −฿3,000,000/);
+      // the card: pre-filled, the balance follows the payment and interest, then Add sends what was checked
+      assert.equal(await page.inputValue('#ld-pay-L1'), '20000'); assert.equal(await page.inputValue('#ld-int-L1'), '9000'); assert.equal(await page.inputValue('#ld-bal-L1'), '2989000');
+      assert.match(await page.locator('.loan-due').innerText(), /2 months waiting/);
+      await page.fill('#ld-int-L1', '8875.5');
+      assert.equal(await page.inputValue('#ld-bal-L1'), '2988875.5');
+      if (SHOTS) await page.locator('#loans-section').screenshot({ path: path.join(SHOTS, theme + '-loans-home.png') });
+      page.calls.length = 0;
+      await page.click('.loan-due .btn-primary');
+      await page.waitForFunction(() => /Payment added/.test(document.getElementById('toast').textContent));
+      const pay = page.calls.find(c => c.action === 'addLoanPayment');
+      assert.deepEqual({ loanId: pay.loanId, kind: pay.kind, date: pay.date, payment: pay.payment, interest: pay.interest, balance: pay.balance },
+        { loanId: 'L1', kind: 'payment', date: '2026-11-25', payment: '20000', interest: '8875.5', balance: '2988875.5' });
+      assert.match(pay.id, /^LP/);
+      await inject();                                   // the reload after Add brought back the fixture without the loan
+      // the planner
+      await page.evaluate(() => openLoan('L1'));
+      const d = await page.locator('#ln-body').innerText();
+      for (const re of [/Balance\s+฿3,000,000/i, /Paid off\s+Jun 2043/i, /in 16 yrs 8 mo/, /Equity in SecretCondoQQQ\s+฿1,500,000/i]) assert.match(d, re);
+      await page.fill('#lp-extra', '5000');
+      const w = await page.locator('#ln-plan-out').innerText();
+      assert.match(w, /Interest saved/); assert.match(w, /sooner/);
+      assert.match(await page.locator('#ln-schedule').innerText(), /with the what-if/i);
+      assert.equal(await page.inputValue('#ln-rate'), '3.6');
+      await fits(page);
+      if (SHOTS) { await page.waitForTimeout(400); await page.locator('#loan-modal .modal').screenshot({ path: path.join(SHOTS, theme + '-loan-detail.png') }); }
+      await page.evaluate(() => closeModal('loan-modal'));
+      // the property: loan, equity and "counts for retirement"
+      await page.evaluate(() => openHolding('HP'));
+      const pd = await page.locator('#hd-body').innerText();
+      assert.match(pd, /SecretMortgageMMM/); assert.match(pd, /Equity\s+฿1,500,000/);
+      assert.equal(await page.locator('#hd-body input[type=checkbox]').isChecked(), true);
+      await page.evaluate(() => closeModal('holding-modal'));
+      // allocation and retirement
+      await page.evaluate(() => openPortfolio('allocation'));
+      assert.match(await page.locator('#pf-body').innerText(), /Real estate\s+฿4,500,000/);
+      assert.equal(await page.evaluate(() => retirementPropertyEquity()), 1500000, 'the marked property counts its equity');
+      await page.evaluate(() => { closePortfolio(); holdings = holdings.filter(h => h.id !== 'HP');
+        holdingTotals = Object.assign({}, holdingTotals, { value: holdingTotals.value - 4500000, assets: holdingTotals.assets - 4500000 }); setLoans(null); renderAll(); });
+    });
     await check(theme + ': Retirement: starts from the newest scenario, uses the app total, updates as you type, saves and compares', async () => {
       await page.evaluate(() => openPortfolio('retirement'));
       await page.locator('#rt-hero .rt-verdict').waitFor();
@@ -621,6 +678,7 @@ const bootstrap = {
       assert.equal(await page.locator('#sw-preview').textContent(), '', 'the switch preview is emptied');
       assert.equal(await page.locator('#sw-from option').count(), 0);
       assert.equal(await page.evaluate(() => JSON.stringify([retireIn, retireScenarios, retireCmp])), '[null,null,{}]', 'the retirement inputs and scenarios are forgotten');
+      assert.equal(await page.evaluate(() => JSON.stringify([loanData, openLoanId]) + document.getElementById('header-total-label').textContent), '[null,null]Total value', 'loans are forgotten');
       assert.equal(await page.locator('#holdings-section').textContent().then(t => /Finnomena|KFSSF/.test(t)), false);
       for (const k of PIN) await page.keyboard.press(k);
       await page.locator('#holdings-section .hold-group').first().waitFor();

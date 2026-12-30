@@ -59,3 +59,12 @@ test('yearly return of a deposit counts from its balance when added, not from yo
   assert.equal(p.gain, 12000, 'the profit still includes the earlier interest');
   assert.ok(Math.abs(p.irr - 2000 / 110000) < 0.001, 'about 1.8% a year, got ' + p.irr);
 });
+
+test('properties count in Allocation as Real estate, at their value, in THB', () => {
+  ctx.investHoldings = () => [{ kind: 'gold', value: 100, quantity: 1 }];
+  ctx.holdings = [{ kind: 'property', value: 900, quantity: 1 }, { kind: 'property', value: 500, quantity: 0 }, { kind: 'vehicle', value: 300, quantity: 1 }];
+  const a = JSON.parse(JSON.stringify(ctx.allocation()));
+  assert.deepEqual(a.byClass, { Gold: 100, 'Real estate': 900 }, 'a sold property and a car are left out');
+  assert.equal(a.byCur.THB, 900); assert.equal(a.total, 1000);
+  delete ctx.holdings;
+});
