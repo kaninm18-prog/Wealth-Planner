@@ -158,3 +158,19 @@ test('a new property can get its current value and "counts for retirement" from 
   assert.equal(h.value, 4500000); assert.equal(h.cost, 4000000); assert.equal(h.unrealized, 500000);
   assert.equal(h.priceSource, 'manual'); assert.equal(h.forRetirement, true);
 });
+
+test('a lump sum now: interest and months saved; or the same end date with a lower payment', () => {
+  const base = L.schedule(3000000, 3.6, 20000);
+  const w = L.whatIf(3000000, 3.6, 20000, { lump: 500000 });
+  near(w.scenario.months, L.schedule(2500000, 3.6, 20000).months, 0, 'the same as starting from 2,500,000');
+  near(w.scenario.totalInterest, L.schedule(2500000, 3.6, 20000).totalInterest, 0.01);
+  near(w.scenario.totalPaid, 500000 + L.schedule(2500000, 3.6, 20000).totalPaid, 0.05, 'the lump sum counts as paid');
+  assert.ok(w.savedInterest > 0 && w.savedMonths > 0);
+  const k = L.lumpKeepTerm(3000000, 3.6, 20000, 500000);
+  assert.ok(k.ok && k.payment < 20000);
+  near(L.schedule(2500000, 3.6, k.payment).months, base.months, 0, 'same end date');
+  assert.ok(k.savedInterest > 0 && k.savedInterest < w.savedInterest, 'a shorter term saves more interest than a lower payment');
+  // more than owed: paid off now
+  const all = L.schedule(3000000, 3.6, 20000, { lump: 4000000 });
+  assert.ok(all.ok); assert.equal(all.months, 0); assert.equal(all.totalInterest, 0); near(all.totalPaid, 3000000);
+});

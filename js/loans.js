@@ -7,10 +7,10 @@
 
 var loanData = null;            // from bootstrap; null = a backend without loans
 var openLoanId = null;          // the loan whose screen is open ('' = a new one)
-var loanPlan = { extra: '', atMonth: '', newRate: '', fee: '' };   // the what-if inputs (memory only)
+var loanPlan = { lump: '', extra: '', atMonth: '', newRate: '', fee: '' };   // the what-if inputs (memory only)
 
 function setLoans(d) { loanData = d && d.ok ? d : null; }
-function clearLoans() { loanData = null; openLoanId = null; loanPlan = { extra: '', atMonth: '', newRate: '', fee: '' }; }
+function clearLoans() { loanData = null; openLoanId = null; loanPlan = { lump: '', extra: '', atMonth: '', newRate: '', fee: '' }; }
 function activeLoans() { return loanData ? loanData.loans.filter(function(l){ return l.status === 'active'; }) : []; }
 function loansTotal() { return loanData ? loanData.total || 0 : 0; }
 function loanById(id) { return loanData ? loanData.loans.filter(function(l){ return l.id === id; })[0] || null : null; }
@@ -126,6 +126,7 @@ function loanDetailHtml(l) {
     html += '<div class="pf-note">' + (payoff <= plannedEnd ? 'Ahead of the contract end (' + loanMonthName(plannedEnd) + ').' : 'Later than the contract end (' + loanMonthName(plannedEnd) + '): the bank may ask for more each month.') + '</div>';
   }
   if (l.balance > 0 && l.status === 'active') html += '<div class="card" style="margin-top:12px"><div class="card-title">What if</div><div class="loan-plan">' +
+    loanPlanInput('lump', 'Pay a lump sum now (฿)', 'e.g. 500000') +
     loanPlanInput('extra', 'Pay extra each month (฿)', 'e.g. 5000') +
     loanPlanInput('atMonth', 'From month (e.g. when the fixed rate ends)', 'e.g. 36') +
     loanPlanInput('newRate', 'New rate from then (%)', 'e.g. 4.5') +
@@ -148,22 +149,31 @@ function loanPlanInput(k, label, ph) {
   return '<div class="form-group"><label class="form-label">' + label + '</label><input type="number" class="form-control" id="lp-' + k + '" inputmode="decimal" step="any" placeholder="' + ph + '" value="' + escAttr(loanPlan[k]) + '" oninput="loanPlanInputChanged(\'' + k + '\', this.value)"></div>';
 }
 function loanPlanInputChanged(k, v) { loanPlan[k] = v; renderLoanPlan(); }
+// With a lump sum, the other way to use it: the same payoff date and a lower payment (the bank recalculates it)
+function lumpKeepTermHtml(l, o) {
+  if (o.lump >= l.balance) return '<div class="pf-note">That pays it off now.</div>';
+  var k = LoanCalc.lumpKeepTerm(l.balance, l.rate, l.payment, o.lump);
+  if (!k.ok) return '';
+  return '<div class="pf-note">Above, the payment stays ' + fmtMoney(l.payment) + (o.extra || o.atMonth ? ' (with your other changes)' : '') +
+    ' and it ends sooner. Or keep the same end date: the lump sum alone brings the payment to about <b>' + fmtMoney(k.payment) + '</b> a month and saves ' + fmtMoney(k.savedInterest) + ' of interest.</div>';
+}
 // After the loan screen is in the page: the what-if results and the year-by-year schedule
 function renderLoanPlan() {
   var l = loanById(openLoanId), out = document.getElementById('ln-plan-out');
   if (!l) return;
-  var o = { extra: parseFloat(loanPlan.extra) || 0, fee: parseFloat(loanPlan.fee) || 0 };
+  var o = { lump: Math.max(0, parseFloat(loanPlan.lump) || 0), extra: parseFloat(loanPlan.extra) || 0, fee: parseFloat(loanPlan.fee) || 0 };
   var at = parseInt(loanPlan.atMonth, 10), nr = parseFloat(loanPlan.newRate);
   if (at > 0 && isFinite(nr)) { o.atMonth = at; o.newRate = nr; }
-  var changed = o.extra || o.atMonth;
+  var changed = o.lump || o.extra || o.atMonth;
   var sc = changed ? LoanCalc.whatIf(l.balance, l.rate, l.payment, o) : null;
   if (out) {
-    if (!changed) out.innerHTML = '<div class="pf-note" style="margin-top:0">Try paying extra each month, or a new rate from a month on (when a fixed rate ends, or a refinance with its fee).</div>';
+    if (!changed) out.innerHTML = '<div class="pf-note" style="margin-top:0">Try a lump sum now, paying extra each month, or a new rate from a month on (when a fixed rate ends, or a refinance with its fee).</div>';
     else if (!sc.ok) out.innerHTML = '<div class="pf-note pl-neg" style="margin-top:0">' + recEsc((sc.scenario && sc.scenario.reason) || (sc.base && sc.base.reason) || 'Not possible') + '</div>';
     else out.innerHTML = '<div class="bm-row"><span>Interest ' + (sc.savedInterest >= 0 ? 'saved' : 'extra') + (o.fee ? ' (after the fee)' : '') + '</span><b class="' + plClass(sc.savedInterest) + '">' + fmtMoney(Math.abs(sc.savedInterest)) + '</b></div>' +
       '<div class="bm-row"><span>Paid off</span><b>' + loanMonthName(LoanCalc.addMonthsStr(l.balanceDate, sc.scenario.months)) +
         (sc.savedMonths ? ' <span class="' + plClass(sc.savedMonths) + '">(' + loanMonthsLabel(Math.abs(sc.savedMonths)) + (sc.savedMonths > 0 ? ' sooner' : ' later') + ')</span>' : '') + '</b></div>' +
-      '<div class="bm-row"><span>Interest still to pay</span><b>' + fmtMoney(sc.scenario.totalInterest) + ' <span class="pr-s">vs ' + fmtMoney(sc.base.totalInterest) + '</span></b></div>';
+      '<div class="bm-row"><span>Interest still to pay</span><b>' + fmtMoney(sc.scenario.totalInterest) + ' <span class="pr-s">vs ' + fmtMoney(sc.base.totalInterest) + '</span></b></div>' +
+      (o.lump ? lumpKeepTermHtml(l, o) : '');
   }
   var sEl = document.getElementById('ln-schedule');
   if (!sEl) return;
