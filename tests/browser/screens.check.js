@@ -591,6 +591,9 @@ const bootstrap = {
       // the card: pre-filled, the balance follows the payment and interest, then Add sends what was checked
       assert.equal(await page.inputValue('#ld-pay-L1'), '20000'); assert.equal(await page.inputValue('#ld-int-L1'), '9000'); assert.equal(await page.inputValue('#ld-bal-L1'), '2989000');
       assert.match(await page.locator('.loan-due').innerText(), /2 months waiting/);
+      assert.match(await page.locator('.loan-due').innerText(), /Pre-filled from ฿3,000,000 at 3\.6%/);
+      await page.evaluate(() => { loanData.loans[0].pending.fromMoney = { date: '2026-11-25', interestKnown: true }; renderLoans(); });
+      assert.match(await page.locator('.loan-due').innerText(), /From your Money Tracker salary of 25 Nov 2026: the payment and the interest the company paid/);
       await page.fill('#ld-int-L1', '8875.5');
       assert.equal(await page.inputValue('#ld-bal-L1'), '2988875.5');
       if (SHOTS) await page.locator('#loans-section').screenshot({ path: path.join(SHOTS, theme + '-loans-home.png') });

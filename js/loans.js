@@ -50,7 +50,9 @@ function loanCardHtml(l) {
   var p = l.pending, k = escQ(l.id);
   return '<div class="loan-due" id="ld-' + escAttr(l.id) + '"><div class="loan-due-t">🏦 ' + recEsc(l.name) + ' · payment of ' + fmtDateY(p.date) +
     (p.waiting > 1 ? ' <span class="pending-badge">' + p.waiting + ' months waiting</span>' : '') + '</div>' +
-    '<div class="pf-note" style="margin:2px 0 8px">Pre-filled from ' + fmtMoney(l.balance) + ' at ' + l.rate + '%. Check it against the bank\'s statement and correct what differs.</div>' +
+    '<div class="pf-note" style="margin:2px 0 8px">' + (p.fromMoney
+      ? 'From your Money Tracker salary of ' + fmtDateY(p.fromMoney.date) + ': the payment' + (p.fromMoney.interestKnown ? ' and the interest the company paid' : ' (the interest is estimated at ' + l.rate + '%)') + '.'
+      : 'Pre-filled from ' + fmtMoney(l.balance) + ' at ' + l.rate + '%.') + ' Check it against the bank\'s statement and correct what differs.</div>' +
     '<div class="loan-due-grid">' +
       '<div class="form-group"><label class="form-label">Payment</label><input type="number" class="form-control" id="ld-pay-' + escAttr(l.id) + '" inputmode="decimal" step="any" value="' + p.payment + '" oninput="loanCardCalc(\'' + k + '\')"></div>' +
       '<div class="form-group"><label class="form-label">Interest</label><input type="number" class="form-control" id="ld-int-' + escAttr(l.id) + '" inputmode="decimal" step="any" value="' + p.interest + '" oninput="loanCardCalc(\'' + k + '\')"></div>' +

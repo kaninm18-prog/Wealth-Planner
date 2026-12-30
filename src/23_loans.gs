@@ -9,6 +9,43 @@
 //   Loans        → Id | Name | Lender | PropertyId | RatePct | Payment | PaymentDay | StartBalance | StartDate | EndDate | Note | Status
 //   LoanPayments → Id | LoanId | Date | Payment | Interest | Balance | Note
 // The planner's maths (schedule, extra payments, refinance) runs in the app: js/loancalc.js.
+// Paid through the payroll: Money Tracker's salary lines can name a loan here; its tab _Export_LoanPayments
+// (Id | Date | Loan | Part | Amount, Part = payment or interest) lists what payroll paid. When it has rows for this loan
+// (by name) in the month of the card, the card is pre-filled from them instead of the estimate. Unreadable → the estimate.
+var LOAN_EXPORT = "_Export_LoanPayments", LOAN_EXPORT_HEADER = ["Id", "Date", "Loan", "Part", "Amount"];
+var _moneyLoans;                                   // per request (reset by the harness like _moneyFlows)
+function readMoneyLoans() {
+  if (_moneyLoans !== undefined) return _moneyLoans;
+  _moneyLoans = null;
+  var id = PropertiesService.getScriptProperties().getProperty("MONEY_SHEET_ID");
+  if (!id) return null;
+  try {
+    var sh = SpreadsheetApp.openById(id).getSheetByName(LOAN_EXPORT);
+    if (!sh) return null;
+    var data = sh.getDataRange().getValues();
+    var head = (data[0] || []).slice(0, LOAN_EXPORT_HEADER.length).map(function(h){ return String(h).trim(); });
+    if (head.join("|") !== LOAN_EXPORT_HEADER.join("|")) return null;
+    _moneyLoans = data.slice(1).filter(function(d){ return String(d[2] || "").trim() && numberCell(d[4]); }).map(function(d) {
+      return { id: String(d[0] || ""), date: formatDate(d[1]), loan: String(d[2]).trim(), part: String(d[3] || "").trim().toLowerCase() === "interest" ? "interest" : "payment",
+        amount: toFloat(d[4]) };
+    });
+  } catch (e) { _moneyLoans = null; }
+  return _moneyLoans;
+}
+// What payroll paid for a loan in the month of `due` (yyyy-MM-dd): { date, payment, interest (null if none) } or null
+function payrollFor(loanName, due) {
+  var rows = readMoneyLoans();
+  if (!rows) return null;
+  var key = String(loanName).trim().toLowerCase(), ym = due.substring(0, 7);
+  var mine = rows.filter(function(r){ return r.loan.toLowerCase() === key && r.date.substring(0, 7) === ym; });
+  if (!mine.length) return null;
+  var pay = 0, int = 0, hasPay = false, hasInt = false, date = "";
+  mine.forEach(function(r) {
+    if (r.part === "interest") { int += r.amount; hasInt = true; } else { pay += r.amount; hasPay = true; }
+    if (r.date > date) date = r.date;
+  });
+  return hasPay ? { date: date, payment: round2(pay), interest: hasInt ? round2(int) : null } : null;
+}
 
 function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }         // m: 1–12
 // The payment day of the month after `dateStr` (a 31st becomes the last day of a short month)
@@ -54,7 +91,16 @@ function loansData() {
     if (l.status === "active" && l.balance > 0 && l.balanceDate) {
       var due = nextDue(l.balanceDate, l.paymentDay), waiting = 0, d = due;
       while (d <= today && waiting < 600) { waiting++; d = nextDue(d, l.paymentDay); }
-      if (due <= today) { var m = loanMonth(l.balance, l.rate, l.payment); l.pending = { date: due, payment: m.payment, interest: m.interest, balance: m.balance, waiting: waiting }; }
+      if (due <= today) {
+        var m = loanMonth(l.balance, l.rate, l.payment);
+        l.pending = { date: due, payment: m.payment, interest: m.interest, balance: m.balance, waiting: waiting };
+        var pr = payrollFor(l.name, due);
+        if (pr) {                                   // what payroll actually paid (the bank's interest if the company's benefit says it)
+          var interest = pr.interest !== null ? pr.interest : m.interest;
+          l.pending = { date: due, payment: pr.payment, interest: interest, balance: round2(Math.max(0, l.balance + interest - pr.payment)),
+            waiting: waiting, fromMoney: { date: pr.date, interestKnown: pr.interest !== null } };
+        }
+      }
     }
     if (l.status === "active") total += l.balance;
   });

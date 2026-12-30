@@ -15,6 +15,7 @@
 //                        | TaxFree = "yes" on a fixed deposit whose interest isn't taxed (empty = 15% withheld)
 //                        | ForRetirement = "yes" on a property that counts in the Retirement tab (src/23_loans.gs)
 //    Loans, LoanPayments → the debt planner (src/23_loans.gs). Loans lower net worth here only; not exported to Money Tracker.
+//    Read from Money Tracker: _Export_LoanPayments → Id | Date | Loan | Part | Amount (salary lines that pay a loan), to pre-fill the loan card.
 //                        Kind "pvd" (provident fund): CurrentPrice is the BALANCE on PriceDate from the fund's statement (not a price
 //                        per unit), Unit "baht"; its buys are contributions with Quantity = Amount. See src/21_pvd.gs.
 //    HoldingTxns       → Id | HoldingId | Date | Type (buy/sell/dividend) | Quantity | Price | Amount (THB) | Fee (dividends: tax withheld) | Account | Note | LinkedId | OrigAmount | Currency | FeeOrig | TaxOrig | LockUntil | SwitchId | SwitchValue | Contributor | TermRate | TermEnd
