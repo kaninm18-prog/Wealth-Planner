@@ -257,7 +257,7 @@ function openHolding(id) {
   var priceLabel = asset ? 'Current value (฿)' : 'Current price per ' + (h.unit ? recEsc(h.unit.replace(/s$/, '')) : 'unit') + ' (฿)';
   document.getElementById('hd-body').innerHTML = '<div class="hd-grid">' + stats.map(function(x) {
       return '<div class="hd-stat"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div>' + (x[2] ? '<div class="s">' + x[2] + '</div>' : '') + '</div>';
-    }).join('') + '</div>' + (asset ? '' : inCurrencyHtml(h)) + placeholderNoteHtml(h) + lockBoxHtml(h) +
+    }).join('') + '</div>' + (asset ? '' : inCurrencyHtml(h)) + (h.kind === 'property' ? propertyLoanHtml(h) : '') + placeholderNoteHtml(h) + lockBoxHtml(h) +
     (dep && h.matured && h.quantity > 0 ? '<div class="fx-hint" style="display:block">Matured. If the bank rolled it over into a new term, tap Renew. If you took the money out, tap Withdraw and enter what the bank paid.</div>' : '') +
     (h.quantity > 0 && !dep ? '<div class="hd-price"><div class="form-group"><label class="form-label">' + priceLabel + '</label>' +
       '<input type="number" class="form-control" id="hd-price" inputmode="decimal" step="any" value="' + (asset ? (h.value || '') : (h.currentPrice || '')) + '"></div>' +

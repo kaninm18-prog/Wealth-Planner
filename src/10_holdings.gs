@@ -93,7 +93,8 @@ function holdingsData() {
       group: HOLDING_KINDS[kind] || "asset", symbol: String(d[3] || ""), unit: String(d[4] || ""),
       currentPrice: toFloat(d[5]), priceDate: formatDate(d[6]), note: String(d[7] || ""),
       status: String(d[8] || "active"), quoteCurrency: String(d[9] || ""), nextXD: formatDate(d[10]), nextDividend: toFloat(d[11]),
-      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || ""), fundGroup: String(d[16] || ""), taxFree: String(d[17] || "") === "yes" };
+      priceSource: String(d[12] || ""), interestRate: toFloat(d[13]), maturityDate: formatDate(d[14]), bank: String(d[15] || ""), fundGroup: String(d[16] || ""), taxFree: String(d[17] || "") === "yes",
+      forRetirement: String(d[18] || "") === "yes" };
   });
   var totals = { value: 0, cost: 0, unrealized: 0, realized: 0, dividends: 0, investments: 0, assets: 0 };
   holdings.forEach(function(h) {
@@ -266,6 +267,7 @@ function addHolding(p) {
   sh.getRange(r, 1, 1, 9).setValues([[id, f.name, f.kind, f.symbol, f.unit, f.price || "", f.price ? todayStr() : "", f.note, "active"]]);
   if (f.kind === "deposit") { setDepositFields(sh, r, p); setTaxFree(sh, r, p); }
   if (f.kind === "fund") setFundGroup(sh, r, p);
+  if (f.kind === "property") setForRetirement(sh, r, p);
   if (f.price) setPriceSource(sh, r, "manual");
   return jsonResponse({ ok: true, id: id });
 }
@@ -281,6 +283,7 @@ function updateHolding(p) {
   if (bad) return jsonResponse({ ok: false, error: bad });
   if (f.kind === "deposit") { setDepositFields(sh, row, p); setTaxFree(sh, row, p); setEarnedBefore(p, hid); }
   if (f.kind === "fund") setFundGroup(sh, row, p);
+  if (f.kind === "property") setForRetirement(sh, row, p);
   var priceChanged = p.currentPrice !== undefined && toFloat(p.currentPrice) !== toFloat(cur[5]);
   sh.getRange(row, 7).setNumberFormat("@");
   sh.getRange(row, 2, 1, 7).setValues([[f.name, f.kind, f.symbol, f.unit, f.price || "",

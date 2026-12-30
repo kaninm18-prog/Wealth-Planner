@@ -43,7 +43,7 @@ function renderPortfolio() {
 // ════════════════════════════════════════════
 //  1) ALLOCATION & TARGETS
 // ════════════════════════════════════════════
-var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETFs','SSF','RMF','ThaiESG','Mutual funds','Provident fund','Bonds','Crypto','Other','Deposits','Cash'];
+var ALLOC_ORDER = ['Gold','Thai stocks','Thai ETFs','Foreign stocks','Global ETFs','SSF','RMF','ThaiESG','Mutual funds','Provident fund','Bonds','Crypto','Other','Deposits','Real estate','Cash'];
 // Always offered in the target editor, held or not (other classes only when held or already given a target)
 var ALLOC_ALWAYS = ['Gold','Thai stocks','Global ETFs','SSF','RMF','ThaiESG','Mutual funds'];
 // 'Mutual funds' now means any fund that is none of the three tax types. The saved name stays, so a target set before isn't lost.
@@ -58,6 +58,7 @@ function holdingClass(h) {
     case 'fund':   return fundGroup(h) === 'Other' ? 'Mutual funds' : fundGroup(h);
     case 'pvd':    return 'Provident fund';
     case 'bond':   return 'Bonds';
+    case 'property': return 'Real estate';
     case 'deposit': return 'Deposits';
     case 'crypto': return 'Crypto';
   }
@@ -65,13 +66,15 @@ function holdingClass(h) {
 }
 function holdingCurrency(h) {
   if (h.kind === 'gold') return 'Gold';
-  if (h.kind === 'deposit') return 'THB';
+  if (h.kind === 'deposit' || h.kind === 'property') return 'THB';
   if (h.quoteCurrency) return h.quoteCurrency.toUpperCase();
   return isThaiSymbol(h) || !h.symbol ? 'THB' : 'Foreign';
 }
+function allocProperties() { return typeof holdings === 'undefined' ? [] : holdings.filter(function(h){ return h.kind === 'property' && h.quantity > 0; }); }
+// Investments, plus properties as "Real estate" (at their value; their loans are shown with the loan)
 function allocation() {
   var byClass = {}, byCur = {}, total = 0;
-  investHoldings().forEach(function(h) {
+  investHoldings().concat(allocProperties()).forEach(function(h) {
     if (h.value <= 0) return;
     var c = holdingClass(h), k = holdingCurrency(h);
     byClass[c] = (byClass[c] || 0) + h.value; byCur[k] = (byCur[k] || 0) + h.value; total += h.value;
@@ -93,7 +96,7 @@ function allocationHtml() {
   if (!a.total) return '<div class="empty"><div class="empty-icon">🥧</div><p>Add investments (+ Add asset / investment on the home screen) to see your allocation.</p></div>';
   var classes = Object.keys(a.byClass).concat(Object.keys(t).filter(function(c){ return !a.byClass[c]; }))
     .sort(function(x, y){ var i = ALLOC_ORDER.indexOf(x), j = ALLOC_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
-  var html = '<div class="pf-hero"><div class="pf-hero-l">Investments</div><div class="pf-hero-v">' + fmtMoney(a.total) + '</div></div>';
+  var html = '<div class="pf-hero"><div class="pf-hero-l">' + (a.byClass['Real estate'] ? 'Investments and property' : 'Investments') + '</div><div class="pf-hero-v">' + fmtMoney(a.total) + '</div></div>';
   html += '<div class="card"><div class="card-title">By asset type <button class="pf-link" onclick="editTargets()">' + (Object.keys(t).length ? 'Edit targets' : 'Set targets') + '</button></div>' +
     classes.map(function(c){ return allocRow(className(c), a.byClass[c] || 0, a.total, t[c]); }).join('') +
     (Object.keys(t).length ? '<div class="pf-note">The line on each bar is your target. A difference of 5 points or more is highlighted.</div>' : '') +

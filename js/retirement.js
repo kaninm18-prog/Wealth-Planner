@@ -27,7 +27,8 @@ function clearRetirement() { retireScenarios = null; retireIn = null; retirePick
 
 // Investments + broker cash: what could pay for retirement (assets such as a car or bags are left out). The provident
 // fund has its own input, so it is taken out here (else it would count twice).
-function appInvestTotal() { return Math.round((holdingTotals.investments || 0) + brokerCashThb() - pvdTotal()); }
+// Properties marked "counts for retirement" add their equity (value − loan): js/loans.js.
+function appInvestTotal() { return Math.round((holdingTotals.investments || 0) + brokerCashThb() - pvdTotal() + retirementPropertyEquity()); }
 function rtPfFromApp(o) { return !!o.pfFromApp && pvdHoldings().length > 0; }
 function rtCopy(o) { var x = {}; Object.keys(o).forEach(function(k){ x[k] = o[k]; }); return x; }
 function rtWithDefaults(o) { var x = rtCopy(RT_DEF); Object.keys(o || {}).forEach(function(k){ x[k] = o[k]; }); return x; }
@@ -69,7 +70,7 @@ function rtFieldHtml(f) {
     (fromApp ? ' disabled' : '') + ' oninput="rtInput(\'' + k + '\', this.value)">';
   var hint = f[2];
   if (k === 'assets') hint = '<label class="rt-chk"><input type="checkbox" id="rt-fromapp"' + (fromApp ? ' checked' : '') + ' onchange="rtFromApp(this.checked)"> Use my Wealth Planner total</label>' +
-    '<span>' + (fromApp ? 'Investments + broker cash, at today\'s prices' : 'Typed by you') + '</span>';
+    '<span>' + (fromApp ? 'Investments + broker cash' + (retirementPropertyEquity() ? ' + marked property equity' : '') + ', at today\'s prices' : 'Typed by you') + '</span>';
   if (k === 'pf' && pvdHoldings().length) hint = '<label class="rt-chk"><input type="checkbox" id="rt-pffromapp"' + (fromApp ? ' checked' : '') + ' onchange="rtPfApp(this.checked)"> Use my provident fund here</label>' +
     '<span>' + (fromApp ? 'Its latest balance' : 'Typed by you') + '</span>';
   return '<div class="form-group rt-field"><label class="form-label" for="rt-' + k + '">' + f[1] + '</label>' +
